@@ -394,7 +394,7 @@ fn begin_dictation_inner(app: &AppHandle, target: DictationTarget, hands_free: b
                         let _ = app_notes.emit("notes-live", payload);
                     }
                 }
-            }}),
+            }),
             on_complete: Box::new(move |tgt, text, duration_ms| {
                 let st = app_done.state::<Arc<SharedState>>();
                 *st.active_session.lock().unwrap() = None;
