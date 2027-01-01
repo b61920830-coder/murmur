@@ -1,0 +1,480 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Murmur — Offline Voice Typing &amp; Notes</title>
+  <link rel="stylesheet" href="tokens.css" />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <!-- SIDEBAR -->
+    <aside class="sidebar">
+      <div class="brand-row">
+        <div class="brand-id">
+          <img id="brandIcon" class="brand-icon" src="icons/murmur-app-icon-48.png" alt="Murmur" />
+          <span class="brand-name">Murmur</span>
+        </div>
+        <span id="engineBadge" class="status-badge">
+          <span id="engineDot" class="status-dot loading"></span>
+          <span id="engineText">Loading…</span>
+        </span>
+      </div>
+
+      <nav class="nav-list" aria-label="Main navigation">
+        <button class="nav-item active" data-tab="notes" type="button">
+          <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 2.5h9a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1h-9a1 1 0 0 1-1-1v-9a1 1 0 0 1 1-1Z"/><path d="M5.5 6h5M5.5 9h5M5.5 11.5h3"/></svg>
+          <span>Notes</span>
+          <span id="notesCountBadge" class="nav-count">0</span>
+        </button>
+        <button class="nav-item" data-tab="history" type="button">
+          <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="8" r="5.5"/><path d="M8 5v3.2l2.2 1.3"/></svg>
+          <span>History</span>
+          <span id="historyCountBadge" class="nav-count">0</span>
+        </button>
+        <button class="nav-item" data-tab="settings" type="button">
+          <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="8" r="2.2"/><path d="M8 2.2v1.3M8 12.5v1.3M2.2 8h1.3M12.5 8h1.3M3.9 3.9l.9.9M11.2 11.2l.9.9M12.1 3.9l-.9.9M4.8 11.2l-.9.9"/></svg>
+          <span>Settings</span>
+        </button>
+      </nav>
+
+      <div class="sidebar-divider"></div>
+
+      <!-- Shown on Notes tab -->
+      <div id="sidebarNotesBlock" style="display:flex;flex-direction:column;gap:10px;flex:1;min-height:0;">
+        <div class="sidebar-search-row">
+          <div class="search-wrap">
+            <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><circle cx="7" cy="7" r="4.5"/><path d="M10.5 10.5L13.5 13.5"/></svg>
+            <input id="noteSearch" class="input" type="search" placeholder="Search notes…" aria-label="Search notes" />
+          </div>
+          <button id="newNoteBtn" class="btn btn-primary btn-icon" title="New note (Ctrl+N)" aria-label="New note" type="button">
+            <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M8 3.5v9M3.5 8h9"/></svg>
+          </button>
+        </div>
+        <div id="notesList" class="notes-list" role="listbox" aria-label="Notes"></div>
+      </div>
+
+      <!-- Shown on History & Settings tabs -->
+      <div id="sidebarShortcutsBlock" class="shortcuts-card hidden">
+        <div class="shortcuts-title">Shortcuts</div>
+        <div class="shortcut-row"><span>Push-to-talk</span><span id="shortcutPttKbd" class="kbd">Copilot</span></div>
+        <div class="shortcut-row"><span>Hands-free</span><span class="kbd">2× Tap</span></div>
+        <div class="shortcut-row"><span>Cancel</span><span class="kbd">Esc</span></div>
+        <div class="shortcut-row"><span>Open Notes</span><span id="shortcutNotesKbd" class="kbd">Ctrl+Alt+N</span></div>
+      </div>
+
+      <div class="sidebar-footer">
+        <span id="hotkeySummary">Copilot key</span>
+        <span class="offline-tag">
+          <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M8 2L3 4v4c0 3.2 2.1 5.3 5 6 2.9-.7 5-2.8 5-6V4L8 2Z"/></svg>
+          100% offline
+        </span>
+      </div>
+    </aside>
+
+    <!-- MAIN AREA -->
+    <main class="main-area">
+      <!-- NOTES PANEL -->
+      <section id="panel-notes" class="panel active">
+        <header class="toolbar">
+          <div class="toolbar-left">
+            <h1 id="noteTitleDisplay" class="toolbar-title">New note</h1>
+            <span id="noteMetaDisplay" class="toolbar-meta">Saved · 0 words</span>
+          </div>
+          <div class="toolbar-actions">
+            <button id="copyNoteBtn" class="btn" type="button">
+              <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="5.5" y="5.5" width="7.5" height="7.5" rx="1.5"/><path d="M3.5 10.5H3a1.5 1.5 0 0 1-1.5-1.5V3A1.5 1.5 0 0 1 3 1.5h6A1.5 1.5 0 0 1 10.5 3v.5"/></svg>
+              <span>Copy</span>
+            </button>
+            <button id="exportNoteBtn" class="btn" type="button">
+              <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M8 2.5v7.5M5 7l3 3 3-3M3 12.5h10"/></svg>
+              <span>Export .md</span>
+            </button>
+            <button id="deleteNoteBtn" class="btn btn-icon btn-danger-ghost" title="Delete note" aria-label="Delete note" type="button">
+              <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M3 4.5h10M6 4.5V3a1 1 0 0 1 1-1h2a1 1 0 0 1 1 1v1.5M4.5 4.5l.6 8.3a1 1 0 0 0 1 .9h3.8a1 1 0 0 0 1-.9l.6-8.3"/></svg>
+            </button>
+            <div class="toolbar-sep"></div>
+            <button id="quickHistoryBtn" class="btn btn-icon" title="History" aria-label="History" type="button">
+              <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="8" r="5.5"/><path d="M8 5v3.2l2.2 1.3"/></svg>
+            </button>
+            <button id="quickSettingsBtn" class="btn btn-icon" title="Settings" aria-label="Settings" type="button">
+              <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="8" r="2.2"/><path d="M8 2.2v1.3M8 12.5v1.3M2.2 8h1.3M12.5 8h1.3M3.9 3.9l.9.9M11.2 11.2l.9.9M12.1 3.9l-.9.9M4.8 11.2l-.9.9"/></svg>
+            </button>
+          </div>
+        </header>
+
+        <!-- Empty state when user has zero notes -->
+        <div id="notesEmptyState" class="empty-state hidden">
+          <div class="empty-icon-tile">
+            <svg width="22" height="22" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="5.5" y="2" width="5" height="7.5" rx="2.5"/><path d="M3.2 7.8a4.8 4.8 0 0 0 9.6 0M8 12.6V14.5"/></svg>
+          </div>
+          <h2 class="empty-title">Your voice notes live here</h2>
+          <p class="empty-desc">Press the button below or hold your push-to-talk key to dictate a note completely offline on your PC.</p>
+          <div class="empty-actions">
+            <button id="emptyDictateBtn" class="btn btn-primary" type="button">
+              <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="5.5" y="2" width="5" height="7.5" rx="2.5"/><path d="M3.2 7.8a4.8 4.8 0 0 0 9.6 0M8 12.6V14.5"/></svg>
+              <span>Dictate a new note</span>
+            </button>
+            <button id="emptyBlankBtn" class="btn" type="button">
+              <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M8 3.5v9M3.5 8h9"/></svg>
+              <span>New blank note</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- Note Editor -->
+        <div id="notesEditorScroll" class="editor-container">
+          <div class="editor-column">
+            <div id="notesLiveBanner" class="inline-live-banner hidden" role="status" aria-live="polite">
+              <div class="banner-left">
+                <div id="notesBannerWave" class="mini-wave">
+                  <span style="height:6px"></span><span style="height:13px"></span><span style="height:18px"></span><span style="height:10px"></span><span style="height:16px"></span><span style="height:8px"></span>
+                </div>
+                <div id="notesBannerSpinner" class="inline-spinner hidden"></div>
+                <strong id="notesBannerTitle">Listening…</strong>
+                <span id="notesBannerSub" style="color:var(--text-secondary);">Speaking directly at your cursor</span>
+              </div>
+              <span class="kbd">Esc to cancel</span>
+            </div>
+
+            <input id="noteTitleInput" class="note-title-input" type="text" placeholder="Note title…" aria-label="Note title" />
+            <textarea
+              id="noteEditor"
+              class="note-body-textarea"
+              placeholder="Start typing, click Dictate into note below, or hold your push-to-talk key to speak straight into this note…"
+              aria-label="Note body"
+            ></textarea>
+          </div>
+        </div>
+
+        <footer class="dictate-dock">
+          <div id="dockHint" class="dock-hint">
+            Hold <span id="dockHotkeyKbd" class="kbd">Copilot</span> to dictate anywhere · works inside Notes too
+          </div>
+          <button id="notesMicBtn" class="btn-dictate idle" type="button">
+            <span id="notesMicBtnIcon">
+              <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="5.5" y="2" width="5" height="7.5" rx="2.5"/><path d="M3.2 7.8a4.8 4.8 0 0 0 9.6 0M8 12.6V14.5"/></svg>
+            </span>
+            <span id="notesMicLabel">Dictate into note</span>
+            <span id="notesTimer" class="timer-pill hidden">0:00</span>
+          </button>
+        </footer>
+      </section>
+
+      <!-- HISTORY PANEL -->
+      <section id="panel-history" class="panel">
+        <header class="toolbar">
+          <div class="toolbar-left">
+            <h1 class="toolbar-title">Dictation History</h1>
+            <span id="historyMetaDisplay" class="toolbar-meta">0 items · Stored locally</span>
+          </div>
+          <div class="toolbar-actions">
+            <div class="search-wrap" style="width: 210px;">
+              <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><circle cx="7" cy="7" r="4.5"/><path d="M10.5 10.5L13.5 13.5"/></svg>
+              <input id="historySearch" class="input" type="search" placeholder="Search history…" aria-label="Search history" />
+            </div>
+            <button id="clearHistoryBtn" class="btn btn-danger-ghost" type="button">Clear all</button>
+          </div>
+        </header>
+
+        <div id="historyScroll" class="content-scroll">
+          <div id="historyColumn" class="content-column"></div>
+        </div>
+
+        <div id="historyEmptyState" class="empty-state hidden">
+          <div class="empty-icon-tile">
+            <svg width="22" height="22" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="8" r="5.5"/><path d="M8 5v3.2l2.2 1.3"/></svg>
+          </div>
+          <h2 class="empty-title">No dictations yet</h2>
+          <p class="empty-desc">Everything you dictate anywhere on Windows is saved here locally so you can copy or re-insert it anytime.</p>
+          <span id="historyEmptyKbd" class="kbd">Hold Copilot key</span>
+        </div>
+      </section>
+
+      <!-- SETTINGS PANEL -->
+      <section id="panel-settings" class="panel">
+        <header class="toolbar">
+          <div class="toolbar-left">
+            <h1 class="toolbar-title">Settings</h1>
+            <span id="settingsSaveMeta" class="toolbar-meta">All changes saved</span>
+          </div>
+          <div class="toolbar-actions">
+            <button id="saveSettingsBtn" class="btn btn-primary" type="button">
+              <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 8.5L6.5 11.5L12.5 5"/></svg>
+              <span>Save changes</span>
+            </button>
+          </div>
+        </header>
+
+        <div class="content-scroll">
+          <div class="content-column">
+            <!-- 1. Microphone -->
+            <section class="settings-section">
+              <h2 class="section-title">Microphone</h2>
+              <div class="card">
+                <div class="card-row stacked">
+                  <div class="inline-row">
+                    <select id="micSelect" class="select" aria-label="Microphone device"></select>
+                    <button id="refreshMicsBtn" class="btn btn-icon" title="Refresh devices" aria-label="Refresh microphone devices" type="button">
+                      <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M13 8a5 5 0 1 1-1.3-3.4M13 2.5v2.7h-2.7"/></svg>
+                    </button>
+                  </div>
+                  <div class="meter-row">
+                    <span class="row-desc" style="width:72px;flex-shrink:0;">Input level</span>
+                    <div id="settingsMicMeter" class="meter-track" role="meter" aria-label="Microphone input level" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"></div>
+                    <button id="micTestBtn" class="btn" style="height:28px;font-size:12px;" type="button">Test mic</button>
+                  </div>
+                </div>
+              </div>
+            </section>
+
+            <!-- 2. Push-to-Talk Hotkey -->
+            <section class="settings-section">
+              <h2 class="section-title">Push-to-Talk Hotkey</h2>
+              <div class="card">
+                <div class="card-row stacked">
+                  <div>
+                    <div class="row-label">Trigger key</div>
+                    <div class="row-desc">Hold to dictate, release to insert. Double-tap for hands-free mode. Press Esc to cancel.</div>
+                  </div>
+                  <select id="hotkeySelect" class="select" aria-label="Push-to-talk trigger key">
+                    <option value="raw_copilot">Copilot Key (Win + Shift + F23) — Default</option>
+                    <option value="right_ctrl_alone">Hold Right Ctrl alone (~250 ms)</option>
+                    <option value="left_ctrl_alone">Hold Left Ctrl alone (~250 ms)</option>
+                    <option value="ctrl_shift_space">Hold Ctrl + Shift + Space</option>
+                    <option value="ctrl_win">Hold Ctrl + Win</option>
+                    <option value="custom_vk" id="customVkOption" hidden>Custom key</option>
+                  </select>
+
+                  <div id="probeBox" class="probe-box">
+                    <div id="probeStatus" class="probe-status">
+                      <span>Press your Copilot key or any key to verify what Windows sends.</span>
+                    </div>
+                    <div class="inline-row">
+                      <button id="testOverlayBtn" class="btn" style="height:28px;font-size:12px;" type="button">Test overlay</button>
+                      <button id="probeToggleBtn" class="btn" style="height:28px;font-size:12px;" type="button">Press your key</button>
+                      <button id="probeUseBtn" class="btn btn-primary hidden" style="height:28px;font-size:12px;" type="button">Use this key</button>
+                    </div>
+                  </div>
+
+                  <div class="callout">
+                    <strong>Windows 11 Copilot tip:</strong> If Windows still opens Copilot, go to <em>Settings → Personalization → Text input → Customize Copilot key</em> and set it to <strong>Search</strong>, or remap it to <strong>Right Ctrl</strong> in PowerToys.
+                  </div>
+                </div>
+
+                <div class="card-row">
+                  <div>
+                    <div class="row-label">Open Notes shortcut</div>
+                    <div class="row-desc">Global shortcut to open or focus the Notes window</div>
+                  </div>
+                  <select id="notesHotkeySelect" class="select" style="width: 210px;" aria-label="Open Notes shortcut">
+                    <option value="ctrl_alt_n">Ctrl + Alt + N (Default)</option>
+                    <option value="ctrl_shift_n">Ctrl + Shift + N</option>
+                    <option value="alt_shift_n">Alt + Shift + N</option>
+                    <option value="disabled">Disabled (use tray icon)</option>
+                  </select>
+                </div>
+              </div>
+            </section>
+
+            <!-- 3. Custom Names & Vocabulary -->
+            <section class="settings-section">
+              <h2 class="section-title">Custom Names &amp; Vocabulary</h2>
+              <div class="card">
+                <div class="card-row stacked">
+                  <div class="row-desc">Boost recognition for personal names, colleges, libraries, or slang.</div>
+                  <div id="customNamesChips" class="chips-wrap"></div>
+                  <div class="chips-add-row">
+                    <input id="customNameInput" class="input" type="text" placeholder="Add a name or term (e.g. Alex Morgan)…" aria-label="Add custom name or term" />
+                    <button id="addCustomNameBtn" class="btn" type="button">Add</button>
+                  </div>
+                </div>
+              </div>
+            </section>
+
+            <!-- 4. Behavior & Appearance -->
+            <section class="settings-section">
+              <h2 class="section-title">Behavior &amp; Appearance</h2>
+              <div class="card">
+                <div class="card-row">
+                  <div>
+                    <div class="row-label">Text insertion method</div>
+                    <div class="row-desc">Clipboard paste + restore is fastest for most apps</div>
+                  </div>
+                  <select id="insertMethodSelect" class="select" style="width: 220px;" aria-label="Text insertion method">
+                    <option value="clipboard">Clipboard paste + restore</option>
+                    <option value="typing">Direct Unicode typing</option>
+                  </select>
+                </div>
+
+                <div class="card-row">
+                  <div>
+                    <div class="row-label">Start with Windows</div>
+                    <div class="row-desc">Launch quietly in the system tray when you sign in</div>
+                  </div>
+                  <button id="startWithWindowsToggle" class="toggle" role="switch" aria-checked="false" aria-label="Start with Windows" type="button"></button>
+                </div>
+
+                <div class="card-row">
+                  <div>
+                    <div class="row-label">Theme</div>
+                    <div class="row-desc">Match Windows or pick Dark / Light</div>
+                  </div>
+                  <div id="themeSegmented" class="segmented" role="radiogroup" aria-label="Theme">
+                    <button class="seg-btn" data-theme-val="system" role="radio" aria-checked="false" type="button">System</button>
+                    <button class="seg-btn active" data-theme-val="dark" role="radio" aria-checked="true" type="button">Dark</button>
+                    <button class="seg-btn" data-theme-val="light" role="radio" aria-checked="false" type="button">Light</button>
+                  </div>
+                </div>
+
+                <div class="card-row">
+                  <div>
+                    <div class="row-label">Accent colour</div>
+                    <div class="row-desc">Red for the Dictate buttons and live dot. Mono stays black, white and grey.</div>
+                  </div>
+                  <div id="accentSegmented" class="segmented" role="radiogroup" aria-label="Accent colour">
+                    <button class="seg-btn active" data-accent-val="red" role="radio" aria-checked="true" type="button">Red</button>
+                    <button class="seg-btn" data-accent-val="mono" role="radio" aria-checked="false" type="button">Mono</button>
+                  </div>
+                </div>
+              </div>
+            </section>
+
+            <!-- 5. Diagnostics & About -->
+            <section class="settings-section">
+              <h2 class="section-title">Diagnostics &amp; About</h2>
+              <div class="card">
+                <div class="card-row">
+                  <div>
+                    <div class="row-label">Debug key log</div>
+                    <div class="row-desc">Record raw hook keycodes to troubleshoot Copilot or custom hotkeys</div>
+                  </div>
+                  <button id="debugKeyLogToggle" class="toggle" role="switch" aria-checked="false" aria-label="Debug key log" type="button"></button>
+                </div>
+
+                <div class="card-row">
+                  <div style="min-width:0;">
+                    <div class="row-label">Local data &amp; logs</div>
+                    <div id="dataDirText" class="mono-path">%APPDATA%\com.fidalshad.murmur</div>
+                  </div>
+                  <div class="inline-row">
+                    <button id="openLogFolderBtn" class="btn" type="button">
+                      <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M2 4.5A1.5 1.5 0 0 1 3.5 3h3l1.3 1.5h4.7A1.5 1.5 0 0 1 14 6v5.5a1.5 1.5 0 0 1-1.5 1.5h-9A1.5 1.5 0 0 1 2 11.5v-7Z"/></svg>
+                      <span>Log folder</span>
+                    </button>
+                    <button id="openDataFolderBtn" class="btn" type="button">
+                      <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M2 4.5A1.5 1.5 0 0 1 3.5 3h3l1.3 1.5h4.7A1.5 1.5 0 0 1 14 6v5.5a1.5 1.5 0 0 1-1.5 1.5h-9A1.5 1.5 0 0 1 2 11.5v-7Z"/></svg>
+                      <span>Data folder</span>
+                    </button>
+                  </div>
+                </div>
+
+                <div class="card-row">
+                  <div>
+                    <div class="row-label">Murmur v0.3.0</div>
+                    <div class="row-desc">Engine: TinyASR (en-ru-uk.tzf · English) · Silero VAD · 100% offline on CPU</div>
+                  </div>
+                  <span id="aboutModelBadge" class="status-badge">
+                    <span id="aboutModelDot" class="status-dot"></span>
+                    <span id="aboutModelText">Model loaded</span>
+                  </span>
+                </div>
+
+                <div class="card-row stacked">
+                  <div class="row-label">How it was built</div>
+                  <div class="about-credits">
+                    Made by <strong>Fidalshad NS</strong> (<code>b61920830-coder</code>), built together with <strong>Grok Bot</strong> (Coder &amp; Designer) and <strong>Grok Build</strong>. Offline speech recognition powered by Telegram's <strong>TinyASR</strong> (Apache 2.0).
+                  </div>
+                </div>
+              </div>
+            </section>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <!-- 3-STEP FIRST-RUN WELCOME MODAL -->
+  <div id="welcomeModal" class="welcome-backdrop" role="dialog" aria-modal="true" aria-labelledby="welcomeTitle">
+    <div class="welcome-modal">
+      <div class="welcome-top">
+        <div class="steps-bar">
+          <span id="wPill1" class="step-pill current"></span>
+          <span id="wPill2" class="step-pill"></span>
+          <span id="wPill3" class="step-pill"></span>
+          <span id="wStepLabel" class="step-label">Step 1 of 3</span>
+        </div>
+        <button id="welcomeSkipBtn" class="btn btn-ghost" style="height:26px;font-size:12px;" type="button">Skip setup</button>
+      </div>
+
+      <div class="welcome-body">
+        <div class="welcome-hero">
+          <img id="welcomeBrandIcon" src="icons/murmur-app-icon-48.png" alt="Murmur icon" />
+          <div>
+            <h1 id="welcomeTitle" class="welcome-title">Welcome to Murmur</h1>
+            <p id="welcomeSub" class="welcome-sub">Offline voice typing &amp; notes on your PC. Nothing leaves your device.</p>
+          </div>
+        </div>
+
+        <!-- Step 1: Microphone -->
+        <div id="welcomeStep1" style="display:flex;flex-direction:column;gap:14px;">
+          <div class="field-block">
+            <label class="field-label" for="welcomeMic">1. Choose your microphone</label>
+            <select id="welcomeMic" class="select"></select>
+          </div>
+          <div class="field-block">
+            <span class="field-label">Say a word to check your mic</span>
+            <div class="meter-row">
+              <div id="welcomeMicMeter" class="meter-track" role="meter" aria-label="Microphone check level" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"></div>
+              <span id="welcomeMicStatus" style="font-size:12px;color:var(--text-secondary);font-weight:500;white-space:nowrap;">Listening…</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Step 2: Push-to-Talk Key -->
+        <div id="welcomeStep2" class="hidden" style="display:flex;flex-direction:column;gap:14px;">
+          <div class="field-block">
+            <label class="field-label" for="welcomeHotkey">2. Trigger key</label>
+            <select id="welcomeHotkey" class="select">
+              <option value="raw_copilot">Copilot Key (Win + Shift + F23) — Recommended</option>
+              <option value="right_ctrl_alone">Hold Right Ctrl alone (~250 ms)</option>
+              <option value="left_ctrl_alone">Hold Left Ctrl alone (~250 ms)</option>
+              <option value="ctrl_shift_space">Hold Ctrl + Shift + Space</option>
+              <option value="ctrl_win">Hold Ctrl + Win</option>
+            </select>
+          </div>
+          <div id="welcomeProbeBox" class="probe-box">
+            <div id="welcomeProbeStatus" class="probe-status">
+              <span>Press your Copilot key to confirm Windows sees it.</span>
+            </div>
+            <button id="welcomeProbeBtn" class="btn" style="height:28px;font-size:12px;" type="button">Test key</button>
+          </div>
+        </div>
+
+        <!-- Step 3: Try Dictating -->
+        <div id="welcomeStep3" class="hidden" style="display:flex;flex-direction:column;gap:14px;">
+          <textarea id="welcomeTryBox" class="try-box" placeholder="Click here, hold your Copilot key, say a sentence, and let go…"></textarea>
+          <div style="display:flex;align-items:center;justify-content:space-between;padding-top:4px;">
+            <div>
+              <div class="row-label" style="font-size:13px;">Start Murmur with Windows</div>
+              <div class="row-desc" style="font-size:11.5px;">Runs quietly in the system tray on sign-in</div>
+            </div>
+            <button id="welcomeStartupToggle" class="toggle on" role="switch" aria-checked="true" aria-label="Start Murmur with Windows" type="button"></button>
+          </div>
+        </div>
+      </div>
+
+      <div class="welcome-footer">
+        <div>
+          <button id="welcomeBackBtn" class="btn btn-ghost hidden" type="button">Back</button>
+        </div>
+        <button id="welcomeNextBtn" class="btn btn-primary" type="button">Next: Choose key</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+  <script src="app.js"></script>
+</body>
+</html>

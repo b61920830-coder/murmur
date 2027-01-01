@@ -1,0 +1,555 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="UTF-8" />
+  <title>Murmur Dictation</title>
+  <link rel="stylesheet" href="tokens.css" />
+  <style>
+    *, *::before, *::after { box-sizing: border-box; }
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      background: transparent !important;
+      overflow: hidden;
+      user-select: none;
+      -webkit-user-select: none;
+      font-family: var(--font-sans);
+      -webkit-font-smoothing: antialiased;
+    }
+
+    .stage {
+      width: 100%;
+      height: 100%;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 0 20px;
+    }
+
+    .pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 12px;
+      height: var(--pill-height);
+      min-width: var(--pill-min-width);
+      max-width: var(--pill-max-width);
+      width: 280px;
+      padding: 0 16px;
+      border-radius: var(--radius-pill);
+      background: var(--pill-solid);
+      border: none;
+      box-shadow: var(--shadow-pill);
+      -webkit-backdrop-filter: var(--blur-float);
+      backdrop-filter: var(--blur-float);
+      color: var(--pill-text);
+      transition:
+        width var(--dur-normal) var(--ease-standard),
+        height var(--dur-normal) var(--ease-standard),
+        background var(--dur-normal) var(--ease-standard),
+        border-color var(--dur-normal) var(--ease-standard),
+        color var(--dur-normal) var(--ease-standard);
+      animation: pill-in var(--dur-pill-enter) var(--ease-decelerate) both;
+    }
+
+    @keyframes pill-in {
+      from { opacity: 0; transform: translateY(8px) scale(0.97); }
+      to { opacity: 1; transform: none; }
+    }
+
+    .pill.compact { height: 48px; width: 232px; }
+    .pill.processing { height: 52px; width: 268px; }
+
+    /* Hands-free: inverted monochrome fill */
+    .pill.hands-free {
+      background: var(--pill-invert-bg);
+      border-color: transparent;
+      color: var(--pill-invert-text);
+    }
+
+    /* Real desktop blur behind the window (acrylic): let it show through the pill */
+    html[data-blur="on"] .pill:not(.hands-free) { background: var(--pill-bg); }
+    /* No desktop blur: solid pill fill */
+    html[data-blur="off"] .pill:not(.hands-free) { background: var(--pill-solid); }
+
+    /* Listening: small accent live dot beside the waveform */
+    .pill-live-dot {
+      width: 8px; height: 8px; border-radius: 50%;
+      background: var(--live-dot);
+      flex-shrink: 0;
+      margin-right: -4px;
+      animation: live-pulse 1200ms ease-in-out infinite;
+    }
+    @keyframes live-pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.45; } }
+
+    .pill.cancelled {
+      height: 48px;
+      width: 232px;
+      animation: pill-in var(--dur-pill-enter) var(--ease-decelerate) both, fade-soft 550ms var(--ease-standard) 220ms both;
+    }
+    @keyframes fade-soft { to { opacity: 0.72; } }
+
+    .pill-dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      flex-shrink: 0;
+      background: var(--text-muted);
+      opacity: 0.65;
+    }
+
+    .pill-wave {
+      display: flex;
+      align-items: center;
+      gap: 2.5px;
+      height: 24px;
+      flex-shrink: 0;
+    }
+    .pill-bar {
+      width: 2.5px;
+      height: 6px;
+      border-radius: 999px;
+      background: currentColor;
+      transition: height 55ms linear;
+    }
+
+    .pill-lock {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      height: 22px;
+      padding: 0 8px 0 7px;
+      border-radius: var(--radius-pill);
+      border: 1px solid currentColor;
+      font-size: 11px;
+      font-weight: 600;
+      letter-spacing: -0.005em;
+      flex-shrink: 0;
+      white-space: nowrap;
+    }
+
+    .pill-body {
+      flex: 1;
+      min-width: 0;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      gap: 1px;
+    }
+
+    .pill-text {
+      font-size: 13.5px;
+      font-weight: 500;
+      letter-spacing: -0.005em;
+      color: inherit;
+      white-space: nowrap;
+      overflow: hidden;
+      line-height: 1.3;
+    }
+    .pill-text .ellipsis {
+      color: var(--pill-hint);
+      margin-right: 1px;
+    }
+    .pill.hands-free .pill-text .ellipsis {
+      color: var(--pill-invert-hint);
+    }
+
+    .pill-hint {
+      font-size: 11px;
+      color: var(--pill-hint);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      line-height: 1.3;
+    }
+    .pill.hands-free .pill-hint {
+      color: var(--pill-invert-hint);
+    }
+
+    .pill-stop-btn {
+      width: 30px;
+      height: 30px;
+      border-radius: 50%;
+      border: none;
+      background: var(--pill-invert-control);
+      color: var(--pill-invert-on-control);
+      display: grid;
+      place-items: center;
+      flex-shrink: 0;
+      cursor: pointer;
+      transition: opacity var(--dur-fast) var(--ease-standard);
+    }
+    .pill-stop-btn:hover { opacity: 0.85; }
+    .pill-stop-btn:focus-visible {
+      outline: none;
+      box-shadow: 0 0 0 2px var(--pill-invert-bg), 0 0 0 4px var(--pill-invert-control);
+    }
+
+    .pill-spinner {
+      width: 16px;
+      height: 16px;
+      border-radius: 50%;
+      border: 1.5px solid var(--border-strong);
+      border-top-color: var(--pill-text);
+      flex-shrink: 0;
+      animation: spin 800ms linear infinite;
+    }
+    @keyframes spin { to { transform: rotate(360deg); } }
+
+    .pill.processing .pill-text {
+      background: linear-gradient(90deg, var(--pill-hint) 0%, var(--pill-text) 45%, var(--pill-text) 55%, var(--pill-hint) 100%);
+      background-size: 220% 100%;
+      -webkit-background-clip: text;
+      background-clip: text;
+      color: transparent;
+      animation: shimmer 1400ms linear infinite;
+    }
+    @keyframes shimmer {
+      from { background-position: 120% 0; }
+      to { background-position: -120% 0; }
+    }
+
+    .pill-icon {
+      width: 20px;
+      height: 20px;
+      display: grid;
+      place-items: center;
+      flex-shrink: 0;
+      color: var(--pill-text);
+    }
+    .pill-icon.cancelled { color: var(--pill-hint); }
+    .pill-icon.error { color: var(--danger); }
+
+    .pill-icon.done svg path {
+      stroke-dasharray: 18;
+      stroke-dashoffset: 0;
+      animation: check-draw var(--dur-check-draw) var(--ease-decelerate) both;
+    }
+    @keyframes check-draw {
+      from { stroke-dashoffset: 18; }
+      to { stroke-dashoffset: 0; }
+    }
+
+    .hidden { display: none !important; }
+
+    @media (prefers-reduced-motion: reduce) {
+      .pill-live-dot,
+      .pill, .pill-bar, .pill-spinner, .pill.processing .pill-text, .pill-icon.done svg path, .pill.cancelled {
+        animation: none !important;
+        transition: none !important;
+      }
+      .pill.processing .pill-text {
+        background: none;
+        color: var(--pill-text);
+      }
+    }
+  </style>
+</head>
+<body>
+  <div class="stage">
+    <div id="pill" class="pill listening" role="status" aria-live="polite">
+      <span id="dotIdle" class="pill-dot hidden"></span>
+      <span id="liveDot" class="pill-live-dot hidden" aria-hidden="true"></span>
+
+      <span id="lockBadge" class="pill-lock hidden">
+        <svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+          <rect x="3.5" y="7" width="9" height="6.5" rx="1.5"/>
+          <path d="M5.5 7V5a2.5 2.5 0 0 1 5 0v2"/>
+        </svg>
+        <span>Hands-free</span>
+      </span>
+
+      <div id="wave" class="pill-wave">
+        <div class="pill-bar"></div>
+        <div class="pill-bar"></div>
+        <div class="pill-bar"></div>
+        <div class="pill-bar"></div>
+        <div class="pill-bar"></div>
+        <div class="pill-bar"></div>
+        <div class="pill-bar"></div>
+        <div class="pill-bar"></div>
+      </div>
+
+      <div id="spinner" class="pill-spinner hidden"></div>
+
+      <div id="iconDone" class="pill-icon done hidden">
+        <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M3.2 8.4L6.4 11.6L12.8 4.8"/>
+        </svg>
+      </div>
+
+      <div id="iconCancelled" class="pill-icon cancelled hidden">
+        <svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round">
+          <path d="M4.5 4.5L11.5 11.5M11.5 4.5L4.5 11.5"/>
+        </svg>
+      </div>
+
+      <div id="iconError" class="pill-icon error hidden">
+        <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+          <circle cx="8" cy="8" r="6"/>
+          <path d="M8 5v3.5M8 11h.01"/>
+        </svg>
+      </div>
+
+      <div class="pill-body">
+        <div id="pillText" class="pill-text">Listening…</div>
+        <div id="pillHint" class="pill-hint">Release to type · Esc to cancel</div>
+      </div>
+
+      <button id="stopBtn" class="pill-stop-btn hidden" title="Stop dictating" aria-label="Stop dictating" type="button">
+        <svg width="11" height="11" viewBox="0 0 12 12" fill="currentColor">
+          <rect x="2" y="2" width="8" height="8" rx="1.5"/>
+        </svg>
+      </button>
+    </div>
+  </div>
+
+  <script>
+    const pill = document.getElementById("pill");
+    const dotIdle = document.getElementById("dotIdle");
+    const liveDot = document.getElementById("liveDot");
+    const lockBadge = document.getElementById("lockBadge");
+    const wave = document.getElementById("wave");
+    const barEls = Array.from(wave.querySelectorAll(".pill-bar"));
+    const spinner = document.getElementById("spinner");
+    const iconDone = document.getElementById("iconDone");
+    const iconCancelled = document.getElementById("iconCancelled");
+    const iconError = document.getElementById("iconError");
+    const pillText = document.getElementById("pillText");
+    const pillHint = document.getElementById("pillHint");
+    const stopBtn = document.getElementById("stopBtn");
+
+    // Offscreen canvas for accurate text measurement (word-boundary start truncation)
+    const measureCanvas = document.createElement("canvas");
+    const measureCtx = measureCanvas.getContext("2d");
+
+    function measureTextPx(str) {
+      if (!measureCtx) return str.length * 7.6;
+      measureCtx.font = '500 13.5px "Segoe UI Variable Text", "Segoe UI", "Geist", "Inter", system-ui, sans-serif';
+      return measureCtx.measureText(str).width;
+    }
+
+    function escapeHtml(s) {
+      return String(s || "")
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;");
+    }
+
+    function renderTailText(raw, maxTextPx) {
+      const text = (raw || "").trim();
+      if (!text) return "";
+      if (measureTextPx(text) <= maxTextPx) {
+        return escapeHtml(text);
+      }
+      const words = text.split(/\s+/);
+      let kept = "";
+      for (let i = words.length - 1; i >= 0; i--) {
+        const candidate = kept ? words[i] + " " + kept : words[i];
+        if (measureTextPx("…" + candidate) <= maxTextPx) {
+          kept = candidate;
+        } else {
+          if (!kept) {
+            // Single very long word fallback: keep trailing chars
+            let slice = words[i];
+            while (slice.length > 4 && measureTextPx("…" + slice) > maxTextPx) {
+              slice = slice.slice(1);
+            }
+            kept = slice;
+          }
+          break;
+        }
+      }
+      return '<span class="ellipsis">…</span>' + escapeHtml(kept);
+    }
+
+    function setTheme(theme) {
+      const t = (theme === "light" || theme === "dark" || theme === "system") ? theme : "dark";
+      document.documentElement.setAttribute("data-theme", t);
+    }
+    window.__murmurSetTheme = setTheme;
+
+    function setAccent(accent) {
+      document.documentElement.setAttribute("data-accent", accent === "mono" ? "mono" : "red");
+    }
+    window.__murmurSetAccent = setAccent;
+
+    // blur: "on" = desktop acrylic blur is active behind the window, "off" = solid pill
+    function setBlur(mode) {
+      document.documentElement.setAttribute("data-blur", mode === "on" ? "on" : "off");
+    }
+    window.__murmurSetBlur = setBlur;
+
+    // Tell the backend where the pill is, so it can clip the window blur to the pill shape.
+    let lastRect = "";
+    function reportPillRect() {
+      const r = pill.getBoundingClientRect();
+      const key = [r.left, r.top, r.width, r.height].map((v) => Math.round(v * 10) / 10).join(",");
+      if (key === lastRect) return;
+      lastRect = key;
+      if (window.__TAURI__ && window.__TAURI__.core && window.__TAURI__.core.invoke) {
+        window.__TAURI__.core.invoke("overlay_pill_rect", {
+          x: r.left, y: r.top, w: r.width, h: r.height,
+          dpr: window.devicePixelRatio || 1,
+        }).catch(() => {});
+      }
+    }
+    if (window.ResizeObserver) {
+      new ResizeObserver(() => reportPillRect()).observe(pill);
+    }
+    pill.addEventListener("transitionend", reportPillRect);
+    setInterval(reportPillRect, 250);
+
+    // Allow URL query preview for headless screenshot tests (?theme=light&state=hands_free)
+    const params = new URLSearchParams(location.search);
+    if (params.get("theme")) setTheme(params.get("theme"));
+    if (params.get("accent")) setAccent(params.get("accent"));
+    if (params.get("blur")) setBlur(params.get("blur"));
+
+    function hideAllIcons() {
+      dotIdle.classList.add("hidden");
+      liveDot.classList.add("hidden");
+      lockBadge.classList.add("hidden");
+      wave.classList.add("hidden");
+      spinner.classList.add("hidden");
+      iconDone.classList.add("hidden");
+      iconCancelled.classList.add("hidden");
+      iconError.classList.add("hidden");
+      stopBtn.classList.add("hidden");
+    }
+
+    function updateBars(bars, count) {
+      for (let i = 0; i < barEls.length; i++) {
+        if (i < count) {
+          barEls[i].classList.remove("hidden");
+          const v = (bars && bars[i] != null) ? bars[i] : 0.14;
+          const h = Math.max(4, Math.min(22, Math.round(4 + v * 18)));
+          barEls[i].style.height = h + "px";
+        } else {
+          barEls[i].classList.add("hidden");
+        }
+      }
+    }
+
+    function applyState(d) {
+      if (!d) return;
+      const st = d.state || "listening";
+      const rawText = (d.text || "").trim();
+      hideAllIcons();
+
+      pill.className = "pill";
+
+      if (st === "idle") {
+        pill.classList.add("compact");
+        pill.style.width = "232px";
+        dotIdle.classList.remove("hidden");
+        pillText.textContent = rawText || "Ready to dictate";
+        pillHint.textContent = d.hint || "Hold Copilot key";
+      } else if (st === "hands_free") {
+        pill.classList.add("hands-free");
+        lockBadge.classList.remove("hidden");
+        wave.classList.remove("hidden");
+        stopBtn.classList.remove("hidden");
+        updateBars(d.bars, 6);
+        const display = rawText || "Listening…";
+        // Chrome width in hands-free: padding(32) + lock(88) + wave(28) + stop(30) + gaps(48) ~= 226px
+        const chromePx = 228;
+        const maxTextPx = 520 - chromePx;
+        if (rawText) {
+          pillText.innerHTML = renderTailText(rawText, maxTextPx);
+          const desiredW = Math.min(520, Math.max(320, Math.ceil(measureTextPx(rawText) + chromePx + 14)));
+          pill.style.width = desiredW + "px";
+        } else {
+          pillText.textContent = display;
+          pill.style.width = "340px";
+        }
+        pillHint.textContent = d.hint || "Tap key or Stop to finish · Esc to cancel";
+      } else if (st === "processing" || st === "finalizing") {
+        pill.classList.add("processing");
+        pill.style.width = "268px";
+        spinner.classList.remove("hidden");
+        pillText.textContent = "Transcribing…";
+        pillHint.textContent = d.hint || "Adding punctuation · Esc to cancel";
+      } else if (st === "inserted") {
+        pill.classList.add("compact");
+        pill.style.width = "232px";
+        iconDone.classList.remove("hidden");
+        // Retrigger stroke draw animation
+        const path = iconDone.querySelector("path");
+        if (path) {
+          path.style.animation = "none";
+          void path.offsetWidth;
+          path.style.animation = "";
+        }
+        pillText.textContent = rawText || "Inserted";
+        pillHint.textContent = d.hint || "Saved to History";
+      } else if (st === "cancelled") {
+        pill.classList.add("cancelled");
+        pill.style.width = "232px";
+        iconCancelled.classList.remove("hidden");
+        pillText.textContent = rawText || "Cancelled";
+        pillHint.textContent = d.hint || "Nothing typed";
+      } else if (st === "error") {
+        pill.classList.add("error");
+        iconError.classList.remove("hidden");
+        const msg = rawText || "Microphone error";
+        pillText.textContent = msg;
+        pillHint.textContent = d.hint || "Open Settings → Microphone to pick a device";
+        const desiredW = Math.min(460, Math.max(340, Math.ceil(measureTextPx(msg) + 84)));
+        pill.style.width = desiredW + "px";
+      } else {
+        // listening
+        pill.classList.add("listening");
+        liveDot.classList.remove("hidden");
+        wave.classList.remove("hidden");
+        updateBars(d.bars, 8);
+        // Chrome width in listening: padding(32) + wave(38) + gap(12) = 82px
+        const chromePx = 86;
+        const maxTextPx = 520 - chromePx;
+        if (rawText) {
+          pillText.innerHTML = renderTailText(rawText, maxTextPx);
+          const desiredW = Math.min(520, Math.max(280, Math.ceil(measureTextPx(rawText) + chromePx + 16)));
+          pill.style.width = desiredW + "px";
+        } else {
+          pillText.textContent = "Listening…";
+          pill.style.width = "280px";
+        }
+        pillHint.textContent = d.hint || "Release to type · Esc to cancel";
+      }
+    }
+
+    window.__murmurOverlayUpdate = applyState;
+
+    stopBtn.addEventListener("click", (ev) => {
+      ev.stopPropagation();
+      if (window.__TAURI__ && window.__TAURI__.core && window.__TAURI__.core.invoke) {
+        window.__TAURI__.core.invoke("stop_dictation").catch(() => {});
+      }
+    });
+
+    (async function setupListeners() {
+      try {
+        if (window.__TAURI__ && window.__TAURI__.event && window.__TAURI__.event.listen) {
+          await window.__TAURI__.event.listen("overlay-state", (ev) => applyState(ev.payload));
+          await window.__TAURI__.event.listen("theme-changed", (ev) => setTheme(ev.payload));
+          await window.__TAURI__.event.listen("accent-changed", (ev) => setAccent(ev.payload));
+          await window.__TAURI__.event.listen("overlay-blur", (ev) => setBlur(ev.payload));
+        }
+      } catch (e) {
+        console.error("overlay listener error:", e);
+      }
+    })();
+
+    // Optional preview via query params
+    if (params.get("state")) {
+      applyState({
+        state: params.get("state"),
+        text: params.get("text") || "",
+        hint: params.get("hint") || "",
+        bars: [0.35, 0.72, 0.95, 0.50, 0.85, 0.42, 0.68, 0.30],
+      });
+    }
+  </script>
+</body>
+</html>

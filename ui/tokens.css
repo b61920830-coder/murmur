@@ -1,0 +1,304 @@
+/* ==========================================================================
+   Murmur Design System — tokens.css  (v3, Grok Bot style)
+   Pure-black base, tonal surfaces, almost no hairlines, one restrained accent.
+   Drop into ui/ and load before styles.css and in overlay.html.
+   Theme:  document.documentElement.dataset.theme  = "dark" | "light" | "system"
+   Accent: document.documentElement.dataset.accent = "red" (default) | "mono"
+   ========================================================================== */
+
+:root {
+  /* Typography — Segoe UI Variable on Windows; Geist / Inter for mockups */
+  --font-sans: "Segoe UI Variable Text", "Segoe UI Variable", "Segoe UI", "Geist", "Inter", -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
+  --font-display: "Segoe UI Variable Display", "Segoe UI Variable", "Segoe UI", "Geist", "Inter", -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
+  --font-mono: "Cascadia Code", "Cascadia Mono", "Geist Mono", "Consolas", ui-monospace, monospace;
+
+  /* Type scale */
+  --text-title: 1.25rem;      /* 20px / 26px, 600, -0.02em */
+  --text-heading: 0.875rem;   /* 14px / 20px, 600, -0.01em */
+  --text-subhead: 0.875rem;   /* 14px / 20px, 500 */
+  --text-body: 0.875rem;      /* 14px / 21px, 400 */
+  --text-editor: 0.9375rem;   /* 15px / 25px, 400 */
+  --text-control: 0.8125rem;  /* 13px / 18px, 500 */
+  --text-caption: 0.75rem;    /* 12px / 16px, 400/500 */
+  --text-micro: 0.6875rem;    /* 11px / 15px, 500 */
+
+  /* Spacing (4px base grid) */
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 20px;
+  --space-6: 24px;
+  --space-8: 32px;
+
+  /* Radii — softer than v2 */
+  --radius-window: 20px;
+  --radius-card: 16px;
+  --radius-row: 14px;
+  --radius-control: 10px;
+  --radius-sm: 6px;
+  --radius-pill: 999px;
+
+  /* Layout */
+  --sidebar-width: 268px;
+  --toolbar-height: 52px;
+  --pill-height: 56px;
+  --pill-min-width: 232px;
+  --pill-max-width: 520px;
+
+  /* Edge fades (mask-image on scroll containers) */
+  --fade-top: 64px;
+  --fade-bottom: 72px;
+  --fade-list-bottom: 40px;
+
+  /* Floating chrome */
+  --blur-float: blur(20px) saturate(1.2);
+
+  /* Motion */
+  --ease-standard: cubic-bezier(0.2, 0.0, 0.0, 1.0);
+  --ease-decelerate: cubic-bezier(0.1, 0.9, 0.2, 1.0);
+  --ease-accelerate: cubic-bezier(0.7, 0.0, 1.0, 0.5);
+  --dur-fast: 100ms;
+  --dur-normal: 180ms;
+  --dur-slow: 260ms;
+  --dur-pill-enter: 180ms;
+  --dur-pill-exit: 140ms;
+  --dur-check-draw: 220ms;
+}
+
+/* ---------------------------------------------------------------- Dark (default) */
+:root,
+[data-theme="dark"] {
+  color-scheme: dark;
+
+  --bg-canvas: #000000;          /* pure black content canvas */
+  --bg-sidebar: #0E0E0E;         /* slightly lifted sidebar */
+  --bg-surface: #1C1C1C;         /* cards, like the assistant bubbles */
+  --bg-surface-elevated: #242424;
+  --bg-surface-inset: #141414;   /* inputs / wells inside cards */
+  --bg-control: #242424;
+  --bg-control-hover: #2E2E2E;
+  --bg-control-active: #363636;
+  --bg-input: #1C1C1C;
+  --bg-hover: rgba(255, 255, 255, 0.06);
+  --bg-selected: #242424;        /* soft filled pill for selected rows */
+
+  /* Floating translucent pills (header, toolbar, search, dictate bar) */
+  --float-bg: rgba(36, 36, 36, 0.72);
+  --float-bg-hover: rgba(48, 48, 48, 0.82);
+  --float-solid: #242424;        /* fallback without backdrop-filter */
+
+  /* Dictation pill: translucent black, blur, no border */
+  --pill-bg: rgba(28, 28, 28, 0.78);
+  --pill-solid: #1C1C1C;
+  --pill-border: transparent;
+  --pill-text: #F5F5F5;
+  --pill-hint: #A3A3A3;
+
+  /* Hands-free: inverted translucent pill (light pill on dark) */
+  --pill-invert-bg: rgba(245, 245, 245, 0.94);
+  --pill-invert-border: transparent;
+  --pill-invert-text: #0A0A0A;
+  --pill-invert-hint: #4A4A4A;
+  --pill-invert-control: #0A0A0A;
+  --pill-invert-on-control: #F5F5F5;
+
+  /* Hairlines kept only as tokens for rare dividers; v3 mostly uses tone */
+  --border-subtle: rgba(255, 255, 255, 0.06);
+  --border-default: rgba(255, 255, 255, 0.10);
+  --border-strong: rgba(255, 255, 255, 0.18);
+
+  --text-primary: #F5F5F5;       /* 19.3:1 on #000 */
+  --text-secondary: #A3A3A3;     /*  8.4:1 on #000, 6.5:1 on #1C1C1C */
+  --text-muted: #8F8F8F;         /*  6.5:1 on #000, 5.9:1 on #0E0E0E, 5.0:1 on #1C1C1C */
+
+  /* Neutral primary (non-voice actions: Save, New note, Next) */
+  --primary: #F5F5F5;
+  --primary-hover: #E0E0E0;
+  --primary-active: #CFCFCF;
+  --text-on-primary: #0A0A0A;
+
+  /* The one accent: warm red, only for the Dictate button and live dot */
+  --accent: #D7373C;             /* white label 4.7:1 */
+  --accent-hover: #C9302C;
+  --accent-active: #BE2B30;
+  --text-on-accent: #FFFFFF;
+  --live-dot: #E5484D;           /* recording dot, 5.4:1 on #000 */
+
+  /* Errors: distinct by icon + wording; a lighter red than the accent */
+  --danger: #FF8085;             /* 8.7:1 on #000 */
+  --danger-hover: #FFA3A7;
+  --danger-subtle: rgba(255, 128, 133, 0.12);
+  --danger-border: rgba(255, 128, 133, 0.40);
+
+  --focus-ring: #F5F5F5;
+  --focus-ring-offset: #000000;
+
+  --shadow-card: none;
+  --shadow-float: 0 6px 20px rgba(0, 0, 0, 0.45), 0 1px 2px rgba(0, 0, 0, 0.35);
+  --shadow-elevated: 0 8px 24px rgba(0, 0, 0, 0.50);
+  --shadow-pill: 0 10px 30px rgba(0, 0, 0, 0.55), 0 2px 6px rgba(0, 0, 0, 0.40);
+  --shadow-modal: 0 24px 64px rgba(0, 0, 0, 0.70);
+  --scrim: rgba(0, 0, 0, 0.60);
+}
+
+/* Monochrome fallback: accent becomes white (dark) */
+:root[data-accent="mono"],
+[data-theme="dark"][data-accent="mono"] {
+  --accent: #F5F5F5;
+  --accent-hover: #E0E0E0;
+  --accent-active: #CFCFCF;
+  --text-on-accent: #0A0A0A;
+  --live-dot: #F5F5F5;
+}
+
+/* ---------------------------------------------------------------- Light */
+[data-theme="light"] {
+  color-scheme: light;
+
+  --bg-canvas: #FFFFFF;
+  --bg-sidebar: #F5F5F5;
+  --bg-surface: #F3F3F3;
+  --bg-surface-elevated: #EBEBEB;
+  --bg-surface-inset: #FFFFFF;
+  --bg-control: #EBEBEB;
+  --bg-control-hover: #E2E2E2;
+  --bg-control-active: #D8D8D8;
+  --bg-input: #F3F3F3;
+  --bg-hover: rgba(0, 0, 0, 0.05);
+  --bg-selected: #E9E9E9;
+
+  --float-bg: rgba(255, 255, 255, 0.74);
+  --float-bg-hover: rgba(255, 255, 255, 0.90);
+  --float-solid: #FFFFFF;
+
+  --pill-bg: rgba(255, 255, 255, 0.80);
+  --pill-solid: #FFFFFF;
+  --pill-border: transparent;
+  --pill-text: #0A0A0A;
+  --pill-hint: #525252;
+
+  --pill-invert-bg: rgba(17, 17, 17, 0.94);
+  --pill-invert-border: transparent;
+  --pill-invert-text: #F5F5F5;
+  --pill-invert-hint: #B5B5B5;
+  --pill-invert-control: #F5F5F5;
+  --pill-invert-on-control: #0A0A0A;
+
+  --border-subtle: rgba(0, 0, 0, 0.06);
+  --border-default: rgba(0, 0, 0, 0.10);
+  --border-strong: rgba(0, 0, 0, 0.18);
+
+  --text-primary: #0A0A0A;       /* 19.8:1 on #FFF */
+  --text-secondary: #525252;     /*  7.8:1 on #FFF */
+  --text-muted: #666666;         /*  5.7:1 on #FFF, 5.2:1 on #F3F3F3, 4.8:1 on #E9E9E9 */
+
+  --primary: #0A0A0A;
+  --primary-hover: #262626;
+  --primary-active: #333333;
+  --text-on-primary: #FFFFFF;
+
+  --accent: #D7373C;             /* white label 4.7:1 */
+  --accent-hover: #C9302C;
+  --accent-active: #BE2B30;
+  --text-on-accent: #FFFFFF;
+  --live-dot: #D7373C;           /* 4.7:1 on #FFF */
+
+  --danger: #B42318;             /* 6.6:1 on #FFF, darker and deeper than the accent */
+  --danger-hover: #912018;
+  --danger-subtle: rgba(180, 35, 24, 0.08);
+  --danger-border: rgba(180, 35, 24, 0.36);
+
+  --focus-ring: #0A0A0A;
+  --focus-ring-offset: #FFFFFF;
+
+  --shadow-card: none;
+  --shadow-float: 0 6px 20px rgba(0, 0, 0, 0.10), 0 1px 2px rgba(0, 0, 0, 0.06);
+  --shadow-elevated: 0 8px 24px rgba(0, 0, 0, 0.08);
+  --shadow-pill: 0 10px 30px rgba(0, 0, 0, 0.14), 0 2px 6px rgba(0, 0, 0, 0.06);
+  --shadow-modal: 0 24px 64px rgba(0, 0, 0, 0.18);
+  --scrim: rgba(0, 0, 0, 0.28);
+}
+
+[data-theme="light"][data-accent="mono"] {
+  --accent: #0A0A0A;
+  --accent-hover: #262626;
+  --accent-active: #333333;
+  --text-on-accent: #FFFFFF;
+  --live-dot: #0A0A0A;
+}
+
+/* ---------------------------------------------------------------- System */
+@media (prefers-color-scheme: light) {
+  [data-theme="system"] {
+    color-scheme: light;
+    --bg-canvas: #FFFFFF;
+    --bg-sidebar: #F5F5F5;
+    --bg-surface: #F3F3F3;
+    --bg-surface-elevated: #EBEBEB;
+    --bg-surface-inset: #FFFFFF;
+    --bg-control: #EBEBEB;
+    --bg-control-hover: #E2E2E2;
+    --bg-control-active: #D8D8D8;
+    --bg-input: #F3F3F3;
+    --bg-hover: rgba(0, 0, 0, 0.05);
+    --bg-selected: #E9E9E9;
+    --float-bg: rgba(255, 255, 255, 0.74);
+    --float-bg-hover: rgba(255, 255, 255, 0.90);
+    --float-solid: #FFFFFF;
+    --pill-bg: rgba(255, 255, 255, 0.80);
+    --pill-solid: #FFFFFF;
+    --pill-text: #0A0A0A;
+    --pill-hint: #525252;
+    --pill-invert-bg: rgba(17, 17, 17, 0.94);
+    --pill-invert-text: #F5F5F5;
+    --pill-invert-hint: #B5B5B5;
+    --pill-invert-control: #F5F5F5;
+    --pill-invert-on-control: #0A0A0A;
+    --border-subtle: rgba(0, 0, 0, 0.06);
+    --border-default: rgba(0, 0, 0, 0.10);
+    --border-strong: rgba(0, 0, 0, 0.18);
+    --text-primary: #0A0A0A;
+    --text-secondary: #525252;
+    --text-muted: #666666;
+    --primary: #0A0A0A;
+    --primary-hover: #262626;
+    --primary-active: #333333;
+    --text-on-primary: #FFFFFF;
+    --accent: #D7373C;
+    --accent-hover: #C9302C;
+    --accent-active: #BE2B30;
+    --text-on-accent: #FFFFFF;
+    --live-dot: #D7373C;
+    --danger: #B42318;
+    --danger-hover: #912018;
+    --danger-subtle: rgba(180, 35, 24, 0.08);
+    --danger-border: rgba(180, 35, 24, 0.36);
+    --focus-ring: #0A0A0A;
+    --focus-ring-offset: #FFFFFF;
+    --shadow-float: 0 6px 20px rgba(0, 0, 0, 0.10), 0 1px 2px rgba(0, 0, 0, 0.06);
+    --shadow-elevated: 0 8px 24px rgba(0, 0, 0, 0.08);
+    --shadow-pill: 0 10px 30px rgba(0, 0, 0, 0.14), 0 2px 6px rgba(0, 0, 0, 0.06);
+    --shadow-modal: 0 24px 64px rgba(0, 0, 0, 0.18);
+    --scrim: rgba(0, 0, 0, 0.28);
+  }
+  [data-theme="system"][data-accent="mono"] {
+    --accent: #0A0A0A;
+    --accent-hover: #262626;
+    --accent-active: #333333;
+    --text-on-accent: #FFFFFF;
+    --live-dot: #0A0A0A;
+  }
+}
+
+/* ---------------------------------------------------------------- Reduced motion */
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --dur-fast: 0ms;
+    --dur-normal: 0ms;
+    --dur-slow: 0ms;
+    --dur-pill-enter: 0ms;
+    --dur-pill-exit: 0ms;
+    --dur-check-draw: 0ms;
+  }
+}

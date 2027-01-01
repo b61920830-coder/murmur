@@ -1,0 +1,10 @@
+[package]
+name = "murmur-core"
+version = "0.3.0"
+edition = "2024"
+license = "MIT"
+
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tinyasr = { git = "https://github.com/dkaraush/tinyasr.git", rev = "caecfc07cc1ebc5cc13337642ae7641c56455a6d" }

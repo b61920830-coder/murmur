@@ -1,0 +1,11 @@
+/target
+/src-tauri/target
+/src-tauri/resources/models/*.tzf
+/src-tauri/resources/models/*.onnx
+/src-tauri/resources/models/*.tpar
+/src-tauri/resources/models/*.gz
+*.log
+.DS_Store
+Thumbs.db
+.env
+.env.*
