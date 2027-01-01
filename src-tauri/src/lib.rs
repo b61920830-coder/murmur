@@ -10,7 +10,7 @@ use murmur_core::asr::{AsrEngine, ModelPaths};
 use murmur_core::storage::{HistoryEntry, Note, Settings, Store};
 use serde::Serialize;
 use std::path::PathBuf;
-use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, AtomicU8, Ordering};
 use std::sync::{Arc, Mutex};
 use std::thread;
 use std::time::Duration;
@@ -117,6 +117,7 @@ fn show_main_window(app: &AppHandle, tab: Option<&str>) {
         let _ = win.show();
         let _ = win.unminimize();
         let _ = win.set_focus();
+        let _ = win.emit("main-shown", ());
         if let Some(t) = tab {
             let _ = win.emit("navigate-tab", t);
             let _ = app.emit("navigate-tab", t);
@@ -146,82 +147,11 @@ fn is_main_window_focused(app: &AppHandle) -> bool {
     false
 }
 
-/// Whether the overlay currently has a working desktop acrylic blur behind it.
-static OVERLAY_BLUR_ON: AtomicBool = AtomicBool::new(false);
-
-/// v3: try to put a real desktop acrylic blur behind the transparent overlay window.
-/// Falls back to the solid pill fill when acrylic is unavailable (older Windows, errors)
-/// or when the user turned off Windows transparency effects.
-fn setup_overlay_blur(app: &AppHandle) {
-    let mut on = false;
-    #[cfg(windows)]
-    {
-        if win_input::transparency_effects_enabled() {
-            if let Some(win) = app.get_webview_window("overlay") {
-                if let Ok(hwnd) = win.hwnd() {
-                    on = window_vibrancy::apply_acrylic(&win, None).is_ok();
-                    if !on {
-                        win_input::clear_overlay_region(hwnd.0 as isize);
-                    }
-                }
-            }
-        } else if let Some(win) = app.get_webview_window("overlay") {
-            if let Ok(hwnd) = win.hwnd() {
-                let _ = window_vibrancy::clear_acrylic(&win);
-                win_input::clear_overlay_region(hwnd.0 as isize);
-            }
-        }
-    }
-    #[cfg(not(windows))]
-    {
-        let _ = app;
-    }
-    OVERLAY_BLUR_ON.store(on, Ordering::SeqCst);
-    sync_overlay_blur(app);
-}
-
-fn sync_overlay_blur(app: &AppHandle) {
-    let mode = if OVERLAY_BLUR_ON.load(Ordering::SeqCst) { "on" } else { "off" };
-    if let Some(win) = app.get_webview_window("overlay") {
-        let _ = win.emit("overlay-blur", mode);
-        let js = format!("if (window.__murmurSetBlur) {{ window.__murmurSetBlur({mode:?}); }}");
-        let _ = win.eval(&js);
-    }
-}
-
 fn sync_overlay_accent(app: &AppHandle, accent: &str) {
     if let Some(win) = app.get_webview_window("overlay") {
         let _ = win.emit("accent-changed", accent);
         let js = format!("if (window.__murmurSetAccent) {{ window.__murmurSetAccent({accent:?}); }}");
         let _ = win.eval(&js);
-    }
-}
-
-/// Called by overlay.html whenever the pill's size or position changes (CSS pixels).
-/// When the acrylic blur is on, clip the overlay window to the pill's rounded shape so
-/// the blur does not appear as a rectangle around it.
-#[tauri::command]
-fn overlay_pill_rect(app: AppHandle, x: f64, y: f64, w: f64, h: f64, dpr: f64) {
-    #[cfg(windows)]
-    {
-        if !OVERLAY_BLUR_ON.load(Ordering::SeqCst) {
-            return;
-        }
-        let scale = if dpr > 0.0 { dpr } else { 1.0 };
-        if let Some(win) = app.get_webview_window("overlay") {
-            if let Ok(hwnd) = win.hwnd() {
-                let px = (x * scale).round() as i32;
-                let py = (y * scale).round() as i32;
-                let pw = (w * scale).round() as i32;
-                let ph = (h * scale).round() as i32;
-                let radius = ph / 2;
-                win_input::set_overlay_round_region(hwnd.0 as isize, px, py, pw, ph, radius);
-            }
-        }
-    }
-    #[cfg(not(windows))]
-    {
-        let _ = (app, x, y, w, h, dpr);
     }
 }
 
@@ -244,7 +174,6 @@ fn show_overlay(app: &AppHandle) -> u64 {
     let settings = shared.store.load_settings();
     sync_overlay_theme(app, settings.theme.as_str());
     sync_overlay_accent(app, settings.accent.as_str());
-    setup_overlay_blur(app);
 
     let Some(win) = app.get_webview_window("overlay") else {
         return ov_gen;
@@ -332,6 +261,9 @@ fn begin_dictation(app: &AppHandle, target: DictationTarget, hands_free: bool) -
     if state.active_session.lock().unwrap().is_some() {
         return Ok(());
     }
+    if target == DictationTarget::Welcome && WELCOME_MODE.load(Ordering::SeqCst) != 2 {
+        return Ok(());
+    }
 
     // Stop any active mic test before capturing for dictation
     if let Some(mt) = state.mic_test.lock().unwrap().take() {
@@ -344,6 +276,23 @@ fn begin_dictation(app: &AppHandle, target: DictationTarget, hands_free: bool) -
     } else {
         None
     };
+    let result = begin_dictation_inner(app, target, hands_free, target_app);
+    if target == DictationTarget::Welcome {
+        if let Err(ref e) = result {
+            eprintln!("Welcome dictation could not start: {e}");
+            let loading = state.engine_status.lock().unwrap().loading;
+            welcome_message(app, if loading {
+                "Murmur is still getting ready. Please wait a moment and try again.".into()
+            } else {
+                "We couldn't start listening. Check your microphone, or go back and choose another one.".into()
+            });
+        }
+    }
+    result
+}
+
+fn begin_dictation_inner(app: &AppHandle, target: DictationTarget, hands_free: bool, target_app: Option<String>) -> Result<(), String> {
+    let state = app.state::<Arc<SharedState>>();
 
     let engine = match state.engine.lock().unwrap().clone() {
         Some(e) => e,
@@ -431,9 +380,21 @@ fn begin_dictation(app: &AppHandle, target: DictationTarget, hands_free: bool) -
             on_overlay: Box::new(move |payload| {
                 emit_overlay_state(&app_ov, &payload);
             }),
-            on_notes_live: Box::new(move |payload| {
-                let _ = app_notes.emit("notes-live", payload);
-            }),
+            on_notes_live: Box::new({
+                // The target is known for the whole session.
+                let is_welcome = target == DictationTarget::Welcome;
+                move |mut payload: NotesLivePayload| {
+                    if is_welcome {
+                        if let Some(ref err) = payload.error {
+                            eprintln!("Welcome dictation error: {err}");
+                            payload.error = Some("We couldn't hear your microphone. Go back and try another microphone.".into());
+                        }
+                        let _ = app_notes.emit("welcome-dictation", payload);
+                    } else {
+                        let _ = app_notes.emit("notes-live", payload);
+                    }
+                }
+            }}),
             on_complete: Box::new(move |tgt, text, duration_ms| {
                 let st = app_done.state::<Arc<SharedState>>();
                 *st.active_session.lock().unwrap() = None;
@@ -442,6 +403,10 @@ fn begin_dictation(app: &AppHandle, target: DictationTarget, hands_free: bool) -
                 }
                 apply_tray_icon(&app_done, TrayState::Idle);
 
+                // Practice dictation stays in the welcome screen and isn't saved or pasted.
+                if tgt == DictationTarget::Welcome {
+                    return;
+                }
                 let trimmed = text.trim();
                 if !trimmed.is_empty() {
                     let mode_name = if tgt == DictationTarget::Notes {
@@ -537,7 +502,7 @@ fn begin_dictation(app: &AppHandle, target: DictationTarget, hands_free: bool) -
                     });
                 } else {
                     let _ = app_err.emit(
-                        "notes-live",
+                        if tgt == DictationTarget::Welcome { "welcome-dictation" } else { "notes-live" },
                         NotesLivePayload {
                             active: false,
                             phase: "idle".into(),
@@ -545,7 +510,12 @@ fn begin_dictation(app: &AppHandle, target: DictationTarget, hands_free: bool) -
                             committed_delta: None,
                             final_text: None,
                             bars: vec![0.0; 8],
-                            error: Some(err),
+                            error: Some(if tgt == DictationTarget::Welcome {
+                                eprintln!("Welcome dictation error: {err}");
+                                "We couldn't hear your microphone. Go back and try another microphone.".into()
+                            } else {
+                                err
+                            }),
                         },
                     );
                     let app2 = app_err.clone();
@@ -563,6 +533,131 @@ fn begin_dictation(app: &AppHandle, target: DictationTarget, hands_free: bool) -
 
     *state.active_session.lock().unwrap() = Some(session);
     Ok(())
+}
+
+// 0 = welcome closed, 1 = welcome open, 2 = welcome practice step.
+static WELCOME_MODE: AtomicU8 = AtomicU8::new(0);
+
+fn hotkey_target(app: &AppHandle) -> DictationTarget {
+    if is_main_window_focused(app) {
+        if WELCOME_MODE.load(Ordering::SeqCst) != 0 {
+            DictationTarget::Welcome
+        } else {
+            DictationTarget::Notes
+        }
+    } else {
+        DictationTarget::Global
+    }
+}
+
+fn welcome_message(app: &AppHandle, error: String) {
+    let _ = app.emit(
+        "welcome-dictation",
+        NotesLivePayload {
+            active: false,
+            phase: "idle".into(),
+            live_text: String::new(),
+            committed_delta: None,
+            final_text: None,
+            bars: vec![],
+            error: Some(error),
+        },
+    );
+}
+
+fn cancel_welcome_dictation(app: &AppHandle) {
+    let state = app.state::<Arc<SharedState>>();
+    if let Some(sess) = state.active_session.lock().unwrap().as_ref() {
+        if sess.target == DictationTarget::Welcome {
+            sess.cancel();
+        }
+    }
+}
+
+#[tauri::command]
+fn set_welcome_mode(step: u8, app: AppHandle) {
+    let mode = match step {
+        0 => 0,
+        2 => 2,
+        _ => 1,
+    };
+    let prev = WELCOME_MODE.swap(mode, Ordering::SeqCst);
+    win_hook::set_welcome_trial(mode == 2);
+    if prev == 2 && mode != 2 {
+        cancel_welcome_dictation(&app);
+    }
+}
+
+#[tauri::command]
+fn change_welcome_options(
+    mic_device: Option<String>,
+    change_mic: bool,
+    hotkey: Option<murmur_core::storage::HotkeyPreset>,
+    state: State<'_, Arc<SharedState>>,
+) -> Result<Settings, String> {
+    let mut settings = state.store.load_settings();
+    if change_mic {
+        settings.mic_device = mic_device;
+    }
+    if let Some(h) = hotkey {
+        settings.hotkey = h;
+        if let Some(ref hook) = *state.hook.lock().unwrap() {
+            hook.update_config(
+                settings.hotkey.clone(),
+                settings.notes_hotkey.clone(),
+                settings.solo_hold_ms,
+                settings.debug_key_log,
+            );
+        }
+    }
+    state.store.save_settings(&settings)?;
+    Ok(settings)
+}
+
+fn save_welcome_hotkey(app: &AppHandle, hotkey: murmur_core::storage::HotkeyPreset) {
+    let state = app.state::<Arc<SharedState>>();
+    let mut settings = state.store.load_settings();
+    settings.hotkey = hotkey;
+    match state.store.save_settings(&settings) {
+        Ok(()) => {
+            let _ = app.emit("welcome-settings", settings);
+        }
+        Err(e) => {
+            eprintln!("Could not save welcome settings: {e}");
+            let _ = app.emit("welcome-settings", settings);
+        }
+    }
+}
+
+#[tauri::command]
+fn finish_welcome(hide_to_tray: bool, app: AppHandle, state: State<'_, Arc<SharedState>>) -> Result<Settings, String> {
+    let mut settings = state.store.load_settings();
+    settings.onboarding_done = true;
+    state.store.save_settings(&settings)?;
+
+    WELCOME_MODE.store(0, Ordering::SeqCst);
+    win_hook::set_welcome_trial(false);
+    cancel_welcome_dictation(&app);
+    if let Some(mt) = state.mic_test.lock().unwrap().take() {
+        mt.stop();
+    }
+    if let Some(tray) = app.tray_by_id(TRAY_ID) {
+        let key = match &settings.hotkey {
+            murmur_core::storage::HotkeyPreset::RawCopilot => "the Copilot key".to_string(),
+            murmur_core::storage::HotkeyPreset::RightCtrlAlone => "Right Ctrl".to_string(),
+            murmur_core::storage::HotkeyPreset::LeftCtrlAlone => "Left Ctrl".to_string(),
+            murmur_core::storage::HotkeyPreset::CtrlShiftSpace => "Ctrl+Shift+Space".to_string(),
+            murmur_core::storage::HotkeyPreset::CtrlWin => "Ctrl+Win".to_string(),
+            murmur_core::storage::HotkeyPreset::CustomVk(_) => "your dictation key".to_string(),
+        };
+        let _ = tray.set_tooltip(Some(format!("Murmur is running — hold {key} and speak")));
+    }
+    if hide_to_tray {
+        if let Some(win) = app.get_webview_window("main") {
+            win.hide().map_err(|e| e.to_string())?;
+        }
+    }
+    Ok(settings)
 }
 
 fn finish_dictation(app: &AppHandle) {
@@ -590,6 +685,11 @@ fn get_app_state(state: State<'_, Arc<SharedState>>) -> AppStateSnapshot {
         data_dir: state.store.dir().display().to_string(),
         log_path: state.log_dir.join("keys.log").display().to_string(),
     }
+}
+
+#[tauri::command]
+fn get_engine_status(state: State<'_, Arc<SharedState>>) -> EngineStatus {
+    state.engine_status.lock().unwrap().clone()
 }
 
 #[tauri::command]
@@ -715,11 +815,7 @@ fn toggle_global_dictation(app: AppHandle) -> Result<bool, String> {
         finish_dictation(&app);
         Ok(false)
     } else {
-        let target = if is_main_window_focused(&app) {
-            DictationTarget::Notes
-        } else {
-            DictationTarget::Global
-        };
+        let target = hotkey_target(&app);
         begin_dictation(&app, target, true)?;
         Ok(true)
     }
@@ -804,7 +900,22 @@ pub fn run() {
                 .unwrap_or_else(|_| data_dir.join("logs"));
 
             let store = Store::new(&data_dir).expect("failed to initialize Murmur storage");
+            match store.initialize_defaults() {
+                Ok(true) => {
+                    if let Err(e) = win_input::set_start_with_windows(true) {
+                        eprintln!("Could not enable start with Windows: {e}");
+                        let mut defaults = store.load_settings();
+                        defaults.start_with_windows = false;
+                        let _ = store.save_settings(&defaults);
+                    }
+                }
+                Ok(false) => {}
+                Err(e) => eprintln!("Could not save default settings: {e}"),
+            }
             let initial_settings = store.load_settings();
+            if !initial_settings.onboarding_done {
+                WELCOME_MODE.store(1, Ordering::SeqCst);
+            }
             let initial_light_taskbar = win_input::system_uses_light_theme();
 
             let shared = Arc::new(SharedState {
@@ -833,10 +944,16 @@ pub fn run() {
                 }
             }
 
+            #[cfg(windows)]
+            if let Some(win) = app.get_webview_window("main") {
+                if let Ok(hwnd) = win.hwnd() {
+                    win_hook::set_main_hwnd(hwnd.0 as isize);
+                }
+            }
+
             // Sync initial theme to overlay window
             sync_overlay_theme(&app_handle, initial_settings.theme.as_str());
             sync_overlay_accent(&app_handle, initial_settings.accent.as_str());
-            setup_overlay_blur(&app_handle);
 
             if start_minimized && initial_settings.onboarding_done {
                 if let Some(win) = app.get_webview_window("main") {
@@ -858,7 +975,7 @@ pub fn run() {
             )?;
 
             let mut tray_builder = TrayIconBuilder::with_id(TRAY_ID)
-                .tooltip("Murmur — Offline Voice Typing")
+                .tooltip("Murmur is running — ready to type what you say")
                 .menu(&tray_menu)
                 .show_menu_on_left_click(false)
                 .on_menu_event(|app, event| match event.id.as_ref() {
@@ -914,24 +1031,18 @@ pub fn run() {
                 log_dir,
                 move |action| match action {
                     HookAction::StartHold => {
-                        let target = if is_main_window_focused(&hook_app) {
-                            DictationTarget::Notes
-                        } else {
-                            DictationTarget::Global
-                        };
+                        let target = hotkey_target(&hook_app);
                         let _ = begin_dictation(&hook_app, target, false);
                     }
                     HookAction::StartHandsFree => {
-                        let target = if is_main_window_focused(&hook_app) {
-                            DictationTarget::Notes
-                        } else {
-                            DictationTarget::Global
-                        };
+                        let target = hotkey_target(&hook_app);
                         let _ = begin_dictation(&hook_app, target, true);
                     }
                     HookAction::StopHold | HookAction::StopHandsFree => finish_dictation(&hook_app),
                     HookAction::Cancel => cancel_dictation(&hook_app),
                     HookAction::OpenNotes => show_main_window(&hook_app, Some("notes")),
+                    HookAction::WelcomeUseRightCtrl => save_welcome_hotkey(&hook_app, murmur_core::storage::HotkeyPreset::RightCtrlAlone),
+                    HookAction::WelcomeUseCopilot => save_welcome_hotkey(&hook_app, murmur_core::storage::HotkeyPreset::RawCopilot),
                     HookAction::KeyProbe(ev) => {
                         let _ = hook_app.emit("hotkey-probe", ev);
                     }
@@ -981,6 +1092,16 @@ pub fn run() {
             if window.label() == "main" {
                 if let WindowEvent::CloseRequested { api, .. } = event {
                     api.prevent_close();
+                    // Stop the microphone if the user closes the window during setup.
+                    if WELCOME_MODE.load(Ordering::SeqCst) != 0 {
+                        let app = window.app_handle();
+                        cancel_welcome_dictation(app);
+                        let state = app.state::<Arc<SharedState>>();
+                        if let Some(mt) = state.mic_test.lock().unwrap().take() {
+                            mt.stop();
+                        }
+                        let _ = app.emit("welcome-hidden", ());
+                    }
                     let _ = window.hide();
                 }
             }
@@ -1005,8 +1126,11 @@ pub fn run() {
             stop_mic_test,
             open_folder,
             set_key_probe,
+            set_welcome_mode,
+            change_welcome_options,
+            finish_welcome,
+            get_engine_status,
             test_overlay,
-            overlay_pill_rect,
         ])
         .run(tauri::generate_context!())
         .expect("error while running Murmur");

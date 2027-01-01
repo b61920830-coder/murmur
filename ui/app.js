@@ -1,4 +1,4 @@
-/* Murmur v0.3.0 — Grok Bot style UI Runtime */
+/* Murmur v0.3.1 — Grok Bot style UI Runtime */
 const $ = (id) => document.getElementById(id);
 
 const hasTauri = !!(window.__TAURI__ && window.__TAURI__.core && window.__TAURI__.core.invoke);
@@ -14,9 +14,9 @@ let appState = {
     mic_device: null,
     hotkey: "raw_copilot",
     notes_hotkey: "ctrl_alt_n",
-    start_with_windows: false,
+    start_with_windows: true,
     custom_names: [],
-    theme: "dark",
+    theme: "system",
     accent: "red",
     onboarding_done: true,
     insert_method: "clipboard",
@@ -208,6 +208,7 @@ function composeNoteWithDictation(before, spoken, after) {
 /* ---------------------------------------------------------------- Navigation */
 function switchTab(tab) {
   if (!["notes", "history", "settings"].includes(tab)) return;
+  if (typeof welcomeActive !== "undefined" && welcomeActive) return;
   if (activeTab === "settings" && tab !== "settings") {
     stopMicTestUI();
     stopProbeUI();
@@ -227,6 +228,7 @@ window.__murmurNavigate = switchTab;
 /* ---------------------------------------------------------------- Engine Status */
 function renderEngineStatus(status) {
   appState.engine = status || appState.engine;
+  renderWelcomeEngine();
   const dot = $("engineDot");
   const txt = $("engineText");
   const aboutDot = $("aboutModelDot");
@@ -606,6 +608,8 @@ function populateMics(mics, selected) {
     });
     sel.value = selected || "";
   });
+  const welcomeDefault = $("welcomeMic").options[0];
+  if (welcomeDefault) welcomeDefault.textContent = "My computer's usual microphone";
 }
 
 function populateSettingsUI(s) {
@@ -695,12 +699,9 @@ async function saveSettingsNow() {
 async function setProbeActive(on) {
   probeActive = !!on;
   $("probeToggleBtn").textContent = probeActive ? "Stop listening" : "Press your key";
-  $("welcomeProbeBtn").textContent = probeActive ? "Listening…" : "Test key";
   if (probeActive) {
     $("probeBox").classList.remove("detected");
     $("probeStatus").innerHTML = "<span>Press your key now…</span>";
-    $("welcomeProbeBox").classList.remove("detected");
-    $("welcomeProbeStatus").innerHTML = "<span>Press your key now…</span>";
   }
   if (hasTauri) {
     await invoke("set_key_probe", { enabled: probeActive }).catch(() => {});
@@ -709,65 +710,6 @@ async function setProbeActive(on) {
 
 function stopProbeUI() {
   if (probeActive) setProbeActive(false);
-}
-
-/* ---------------------------------------------------------------- Welcome 3-Step Modal */
-function renderWelcomeStep(step) {
-  welcomeStep = step;
-  [$("wPill1"), $("wPill2"), $("wPill3")].forEach((p, i) => {
-    const n = i + 1;
-    p.className = "step-pill" + (n < step ? " done" : n === step ? " current" : "");
-  });
-  $("wStepLabel").textContent = "Step " + step + " of 3";
-  $("welcomeStep1").classList.toggle("hidden", step !== 1);
-  $("welcomeStep2").classList.toggle("hidden", step !== 2);
-  $("welcomeStep3").classList.toggle("hidden", step !== 3);
-  $("welcomeBackBtn").classList.toggle("hidden", step === 1);
-
-  if (step === 1) {
-    $("welcomeTitle").textContent = "Welcome to Murmur";
-    $("welcomeSub").textContent = "Offline voice typing & notes on your PC. Nothing leaves your device.";
-    $("welcomeNextBtn").textContent = "Next: Choose key";
-    stopProbeUI();
-    startMicTestUI($("welcomeMic").value || null);
-  } else if (step === 2) {
-    $("welcomeTitle").textContent = "Pick your push-to-talk key";
-    $("welcomeSub").textContent = "Hold to speak in any app, release to type. Double-tap for hands-free.";
-    $("welcomeNextBtn").textContent = "Next: Try it";
-    stopMicTestUI();
-  } else {
-    $("welcomeTitle").textContent = "Try dictating right now";
-    $("welcomeSub").textContent = "Click below, hold your push-to-talk key, say a sentence, and let go.";
-    $("welcomeNextBtn").textContent = "Start using Murmur";
-    stopMicTestUI();
-    stopProbeUI();
-    setTimeout(() => $("welcomeTryBox").focus(), 40);
-  }
-}
-
-function openWelcomeModal(step = 1) {
-  $("welcomeModal").classList.add("visible");
-  renderWelcomeStep(step);
-}
-
-async function finishWelcome(applyChoices) {
-  stopMicTestUI();
-  stopProbeUI();
-  $("welcomeModal").classList.remove("visible");
-  const next = {
-    ...appState.settings,
-    onboarding_done: true,
-  };
-  if (applyChoices) {
-    next.mic_device = $("welcomeMic").value || null;
-    next.hotkey = $("welcomeHotkey").value || "raw_copilot";
-    next.start_with_windows = isToggleOn($("welcomeStartupToggle"));
-  }
-  appState.settings = next;
-  populateSettingsUI(next);
-  if (hasTauri) {
-    await invoke("save_settings", { settings: next }).catch(() => {});
-  }
 }
 
 /* ---------------------------------------------------------------- Wire Events */
@@ -909,10 +851,6 @@ function bindUIEvents() {
     setToggleEl($("debugKeyLogToggle"), !isToggleOn($("debugKeyLogToggle")));
     markSettingsDirty();
   });
-  $("welcomeStartupToggle").addEventListener("click", () => {
-    setToggleEl($("welcomeStartupToggle"), !isToggleOn($("welcomeStartupToggle")));
-  });
-
   document.querySelectorAll("#accentSegmented .seg-btn").forEach((btn) => {
     btn.addEventListener("click", () => {
       applyAccent(btn.dataset.accentVal);
@@ -965,26 +903,13 @@ function bindUIEvents() {
     if (hasTauri) invoke("open_folder", { kind: "data" }).catch((e) => showToast(String(e)));
   });
 
-  // Welcome modal actions
-  $("welcomeSkipBtn").addEventListener("click", () => finishWelcome(false));
-  $("welcomeBackBtn").addEventListener("click", () => {
-    if (welcomeStep > 1) renderWelcomeStep(welcomeStep - 1);
-  });
-  $("welcomeNextBtn").addEventListener("click", () => {
-    if (welcomeStep < 3) renderWelcomeStep(welcomeStep + 1);
-    else finishWelcome(true);
-  });
-  $("welcomeProbeBtn").addEventListener("click", () => setProbeActive(!probeActive));
-  $("welcomeMic").addEventListener("change", () => {
-    if (welcomeStep === 1 && micTestActive) {
-      stopMicTestUI().then(() => startMicTestUI($("welcomeMic").value || null));
-    }
-  });
+  bindWelcomeEvents();
 
   // Global keyboard shortcuts inside main window
   window.addEventListener("keydown", (ev) => {
     if (ev.key === "Escape" && $("welcomeModal").classList.contains("visible")) {
-      finishWelcome(false);
+      // Esc cancels a practice recording; it doesn't close the welcome guide.
+      return;
     } else if ((ev.ctrlKey || ev.metaKey) && ev.key.toLowerCase() === "n" && activeTab === "notes" && !$("welcomeModal").classList.contains("visible")) {
       ev.preventDefault();
       createBlankNote(true);
@@ -1005,11 +930,14 @@ async function setupTauriListeners() {
     await listen("mic-level", (ev) => {
       const lvl = Number(ev.payload) || 0;
       updateMeter($("settingsMicMeter"), lvl);
-      updateMeter($("welcomeMicMeter"), lvl);
-      if ($("welcomeModal").classList.contains("visible") && welcomeStep === 1) {
-        $("welcomeMicStatus").textContent = lvl > 0.08 ? "Receiving audio" : "Say a word…";
-        $("welcomeMicStatus").style.color = lvl > 0.08 ? "var(--text-primary)" : "var(--text-secondary)";
-      }
+      welcomeMicLevel(lvl);
+    });
+
+    await listen("welcome-dictation", (ev) => handleWelcomeDictation(ev.payload));
+    await listen("welcome-settings", (ev) => handleWelcomeSettings(ev.payload));
+    await listen("welcome-hidden", () => pauseWelcome());
+    await listen("main-shown", () => {
+      if (welcomeActive && welcomePaused) renderWelcomeStep(welcomeStep);
     });
 
     await listen("hotkey-probe", (ev) => {
@@ -1026,14 +954,7 @@ async function setupTauriListeners() {
       $("probeToggleBtn").textContent = "Test again";
       $("probeUseBtn").classList.remove("hidden");
 
-      $("welcomeProbeBox").classList.add("detected");
-      $("welcomeProbeStatus").innerHTML = html;
-      $("welcomeProbeBtn").textContent = "Test again";
-
-      if (p.vk === 0x86) $("welcomeHotkey").value = "raw_copilot";
-      else if (p.vk === 0xA3) $("welcomeHotkey").value = "right_ctrl_alone";
-      else if (p.vk === 0xA2) $("welcomeHotkey").value = "left_ctrl_alone";
-    });
+  });
 
     await listen("notes-live", (ev) => {
       const d = ev.payload;
@@ -1163,17 +1084,21 @@ async function init() {
 
   const params = new URLSearchParams(location.search);
   if (hasTauri) {
+    $("initialLoading").classList.remove("hidden");
+    await setupTauriListeners();
     try {
       const snap = await invoke("get_app_state");
       if (snap) appState = snap;
     } catch (e) {
       console.error("get_app_state failed:", e);
+      showToast("Murmur had trouble opening. Please close it and try again.", true);
     }
-    await setupTauriListeners();
   } else {
     loadDemoData();
   }
 
+  $("initialLoading").classList.add("hidden");
+  window.__murmurInitializing = false;
   renderEngineStatus(appState.engine);
   populateSettingsUI(appState.settings);
   renderHistory(appState.history);
@@ -1186,12 +1111,26 @@ async function init() {
 
   const reqTab = params.get("tab");
   if (reqTab === "welcome") {
-    openWelcomeModal(Number(params.get("step") || "1"));
-    if (Number(params.get("step") || "1") === 1) {
-      updateMeter($("welcomeMicMeter"), 0.62);
-      $("welcomeMicStatus").textContent = "Receiving audio";
-      $("welcomeMicStatus").style.color = "var(--text-primary)";
+    const step = Number(params.get("step") || "1");
+    openWelcomeModal(step);
+    const preview = params.get("state");
+    clearWelcomeTimers();
+    if (step === 1) {
+      if (preview === "silent") {
+        showWelcomeMicFallback(false);
+      } else {
+        welcomeMicLevel(0.62);
+      }
+    } else if (step === 2) {
+      if (preview === "fallback") {
+        showWelcomeKeyFallback();
+      } else if (preview === "speaking") {
+        $("welcomeKey").classList.add("listening");
+        setWelcomeTranscript("Let's meet for lunch tomorrow after the meeting.");
+        $("welcomeTryStatus").textContent = "Listening… let go when you're done.";
+      }
     }
+    if (preview === "loading") renderEngineStatus({ ready: false, loading: true, error: null });
   } else if (reqTab && ["notes", "history", "settings"].includes(reqTab)) {
     switchTab(reqTab);
     if (reqTab === "settings") {

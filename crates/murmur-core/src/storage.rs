@@ -78,7 +78,7 @@ pub enum ThemeMode {
 
 impl Default for ThemeMode {
     fn default() -> Self {
-        Self::Dark
+        Self::System
     }
 }
 
@@ -132,9 +132,9 @@ impl Default for Settings {
             mic_device: None,
             hotkey: HotkeyPreset::RawCopilot,
             notes_hotkey: NotesHotkeyPreset::CtrlAltN,
-            start_with_windows: false,
+            start_with_windows: true,
             custom_names: Vec::new(),
-            theme: ThemeMode::Dark,
+            theme: ThemeMode::System,
             accent: AccentMode::Red,
             onboarding_done: false,
             insert_method: InsertMethod::Clipboard,
@@ -205,6 +205,15 @@ impl Store {
 
     fn history_path(&self) -> PathBuf {
         self.dir.join("history.json")
+    }
+
+    /// Save defaults on a completely fresh install. Returns true when this was the first run.
+    pub fn initialize_defaults(&self) -> Result<bool, String> {
+        if self.settings_path().exists() || self.notes_path().exists() || self.history_path().exists() {
+            return Ok(false);
+        }
+        self.save_settings(&Settings::default())?;
+        Ok(true)
     }
 
     pub fn load_settings(&self) -> Settings {
@@ -420,5 +429,35 @@ mod accent_tests {
         let back: Settings = serde_json::from_str(&json).unwrap();
         assert_eq!(back.accent, AccentMode::Mono);
         assert_eq!(AccentMode::Mono.as_str(), "mono");
+    }
+}
+
+#[cfg(test)]
+mod first_run_defaults_tests {
+    use super::*;
+
+    #[test]
+    fn fresh_defaults_apply_once_and_preserve_existing_choices() {
+        let dir = std::env::temp_dir().join(format!("murmur-defaults-{}", now_unix_ms()));
+        let store = Store::new(&dir).unwrap();
+        assert!(store.initialize_defaults().unwrap());
+        let mut s = store.load_settings();
+        assert!(s.start_with_windows);
+        assert_eq!(s.theme, ThemeMode::System);
+        assert_eq!(s.accent, AccentMode::Red);
+        assert!(!s.onboarding_done);
+        assert_eq!(s.mic_device, None);
+        assert_eq!(s.hotkey, HotkeyPreset::RawCopilot);
+
+        s.start_with_windows = false;
+        s.theme = ThemeMode::Dark;
+        s.accent = AccentMode::Mono;
+        store.save_settings(&s).unwrap();
+        assert!(!store.initialize_defaults().unwrap());
+        let saved = store.load_settings();
+        assert!(!saved.start_with_windows);
+        assert_eq!(saved.theme, ThemeMode::Dark);
+        assert_eq!(saved.accent, AccentMode::Mono);
+        let _ = fs::remove_dir_all(&dir);
     }
 }

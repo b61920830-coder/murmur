@@ -38,11 +38,9 @@
       width: 280px;
       padding: 0 16px;
       border-radius: var(--radius-pill);
-      background: var(--pill-solid);
+      background: var(--pill-bg);
       border: none;
       box-shadow: var(--shadow-pill);
-      -webkit-backdrop-filter: var(--blur-float);
-      backdrop-filter: var(--blur-float);
       color: var(--pill-text);
       transition:
         width var(--dur-normal) var(--ease-standard),
@@ -67,11 +65,6 @@
       border-color: transparent;
       color: var(--pill-invert-text);
     }
-
-    /* Real desktop blur behind the window (acrylic): let it show through the pill */
-    html[data-blur="on"] .pill:not(.hands-free) { background: var(--pill-bg); }
-    /* No desktop blur: solid pill fill */
-    html[data-blur="off"] .pill:not(.hands-free) { background: var(--pill-solid); }
 
     /* Listening: small accent live dot beside the waveform */
     .pill-live-dot {
@@ -375,37 +368,10 @@
     }
     window.__murmurSetAccent = setAccent;
 
-    // blur: "on" = desktop acrylic blur is active behind the window, "off" = solid pill
-    function setBlur(mode) {
-      document.documentElement.setAttribute("data-blur", mode === "on" ? "on" : "off");
-    }
-    window.__murmurSetBlur = setBlur;
-
-    // Tell the backend where the pill is, so it can clip the window blur to the pill shape.
-    let lastRect = "";
-    function reportPillRect() {
-      const r = pill.getBoundingClientRect();
-      const key = [r.left, r.top, r.width, r.height].map((v) => Math.round(v * 10) / 10).join(",");
-      if (key === lastRect) return;
-      lastRect = key;
-      if (window.__TAURI__ && window.__TAURI__.core && window.__TAURI__.core.invoke) {
-        window.__TAURI__.core.invoke("overlay_pill_rect", {
-          x: r.left, y: r.top, w: r.width, h: r.height,
-          dpr: window.devicePixelRatio || 1,
-        }).catch(() => {});
-      }
-    }
-    if (window.ResizeObserver) {
-      new ResizeObserver(() => reportPillRect()).observe(pill);
-    }
-    pill.addEventListener("transitionend", reportPillRect);
-    setInterval(reportPillRect, 250);
-
     // Allow URL query preview for headless screenshot tests (?theme=light&state=hands_free)
     const params = new URLSearchParams(location.search);
     if (params.get("theme")) setTheme(params.get("theme"));
     if (params.get("accent")) setAccent(params.get("accent"));
-    if (params.get("blur")) setBlur(params.get("blur"));
 
     function hideAllIcons() {
       dotIdle.classList.add("hidden");
@@ -534,7 +500,6 @@
           await window.__TAURI__.event.listen("overlay-state", (ev) => applyState(ev.payload));
           await window.__TAURI__.event.listen("theme-changed", (ev) => setTheme(ev.payload));
           await window.__TAURI__.event.listen("accent-changed", (ev) => setAccent(ev.payload));
-          await window.__TAURI__.event.listen("overlay-blur", (ev) => setBlur(ev.payload));
         }
       } catch (e) {
         console.error("overlay listener error:", e);

@@ -6,6 +6,16 @@
   <title>Murmur — Offline Voice Typing &amp; Notes</title>
   <link rel="stylesheet" href="tokens.css" />
   <link rel="stylesheet" href="styles.css" />
+<script>
+    document.documentElement.setAttribute("data-theme", "system");
+    if (window.__TAURI__) {
+      window.addEventListener("DOMContentLoaded", function () {
+        if (window.__murmurInitializing !== false) {
+          document.getElementById("initialLoading").classList.remove("hidden");
+        }
+      });
+    }
+  </script>
 </head>
 <body>
   <div class="app-shell">
@@ -322,8 +332,8 @@
                     <div class="row-desc">Match Windows or pick Dark / Light</div>
                   </div>
                   <div id="themeSegmented" class="segmented" role="radiogroup" aria-label="Theme">
-                    <button class="seg-btn" data-theme-val="system" role="radio" aria-checked="false" type="button">System</button>
-                    <button class="seg-btn active" data-theme-val="dark" role="radio" aria-checked="true" type="button">Dark</button>
+                    <button class="seg-btn active" data-theme-val="system" role="radio" aria-checked="true" type="button">System</button>
+                    <button class="seg-btn" data-theme-val="dark" role="radio" aria-checked="false" type="button">Dark</button>
                     <button class="seg-btn" data-theme-val="light" role="radio" aria-checked="false" type="button">Light</button>
                   </div>
                 </div>
@@ -345,6 +355,15 @@
             <section class="settings-section">
               <h2 class="section-title">Diagnostics &amp; About</h2>
               <div class="card">
+                <div class="card-row">
+                  <div>
+                    <div class="row-label">Welcome guide</div>
+                    <div class="row-desc">Check your microphone and try talking to Murmur again</div>
+                  </div>
+                  <button id="rerunWelcomeBtn" class="btn" type="button">Run welcome guide</button>
+                </div>
+
+
                 <div class="card-row">
                   <div>
                     <div class="row-label">Debug key log</div>
@@ -372,7 +391,7 @@
 
                 <div class="card-row">
                   <div>
-                    <div class="row-label">Murmur v0.3.0</div>
+                    <div class="row-label">Murmur v0.3.1</div>
                     <div class="row-desc">Engine: TinyASR (en-ru-uk.tzf · English) · Silero VAD · 100% offline on CPU</div>
                   </div>
                   <span id="aboutModelBadge" class="status-badge">
@@ -395,86 +414,104 @@
     </main>
   </div>
 
-  <!-- 3-STEP FIRST-RUN WELCOME MODAL -->
-  <div id="welcomeModal" class="welcome-backdrop" role="dialog" aria-modal="true" aria-labelledby="welcomeTitle">
-    <div class="welcome-modal">
-      <div class="welcome-top">
-        <div class="steps-bar">
-          <span id="wPill1" class="step-pill current"></span>
-          <span id="wPill2" class="step-pill"></span>
-          <span id="wPill3" class="step-pill"></span>
-          <span id="wStepLabel" class="step-label">Step 1 of 3</span>
-        </div>
-        <button id="welcomeSkipBtn" class="btn btn-ghost" style="height:26px;font-size:12px;" type="button">Skip setup</button>
-      </div>
-
-      <div class="welcome-body">
-        <div class="welcome-hero">
-          <img id="welcomeBrandIcon" src="icons/murmur-app-icon-48.png" alt="Murmur icon" />
-          <div>
-            <h1 id="welcomeTitle" class="welcome-title">Welcome to Murmur</h1>
-            <p id="welcomeSub" class="welcome-sub">Offline voice typing &amp; notes on your PC. Nothing leaves your device.</p>
+  <!-- 3-STEP FIRST-RUN WELCOME -->
+    <div id="welcomeModal" class="welcome-backdrop" role="dialog" aria-modal="true" aria-labelledby="welcomeTitle">
+      <div class="welcome-modal">
+        <div class="welcome-top">
+          <div class="welcome-brand">
+            <img id="welcomeBrandIcon" src="icons/murmur-app-icon-48.png" alt="" />
+            <span>Murmur</span>
           </div>
+          <div class="steps-bar" aria-label="Setup progress">
+            <span id="wPill1" class="step-pill current"></span>
+            <span id="wPill2" class="step-pill"></span>
+            <span id="wPill3" class="step-pill"></span>
+            <span id="wStepLabel" class="step-label">Step 1 of 3</span>
+          </div>
+          <button id="welcomeSkipBtn" class="btn btn-ghost" type="button">Skip</button>
         </div>
 
-        <!-- Step 1: Microphone -->
-        <div id="welcomeStep1" style="display:flex;flex-direction:column;gap:14px;">
-          <div class="field-block">
-            <label class="field-label" for="welcomeMic">1. Choose your microphone</label>
-            <select id="welcomeMic" class="select"></select>
+        <div class="welcome-body">
+          <div class="welcome-hero">
+            <h1 id="welcomeTitle" class="welcome-title" tabindex="-1">Welcome to Murmur</h1>
+            <p id="welcomeSub" class="welcome-sub">Murmur types what you say into any app, even without internet.</p>
           </div>
-          <div class="field-block">
-            <span class="field-label">Say a word to check your mic</span>
-            <div class="meter-row">
-              <div id="welcomeMicMeter" class="meter-track" role="meter" aria-label="Microphone check level" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"></div>
-              <span id="welcomeMicStatus" style="font-size:12px;color:var(--text-secondary);font-weight:500;white-space:nowrap;">Listening…</span>
+
+          <div id="welcomeLoading" class="welcome-loading hidden" role="status" aria-live="polite">
+            <span class="inline-spinner" aria-hidden="true"></span>
+            <span id="welcomeLoadingText">Getting Murmur ready. This only takes a moment…</span>
+          </div>
+
+          <div id="welcomeStep1" class="welcome-step">
+            <div class="welcome-card welcome-mic-card">
+              <div class="welcome-big-icon" id="welcomeMicIcon">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21M9 21h6"/></svg>
+              </div>
+              <div id="welcomeMicStatus" class="welcome-card-title" role="status" aria-live="polite">Say “hello” to test your microphone</div>
+              <div id="welcomeMicMeter" class="meter-track welcome-meter" role="meter" aria-label="Microphone sound level" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"></div>
+              <div id="welcomeMicHint" class="welcome-hint">We're using your computer's usual microphone.</div>
+            </div>
+            <div id="welcomeMicFallback" class="welcome-fallback hidden">
+              <label for="welcomeMic" id="welcomeMicLabel">Don't worry, let's try another microphone</label>
+              <div class="welcome-fallback-row">
+                <select id="welcomeMic" class="select"></select>
+                <button id="welcomeMicRetry" class="btn" type="button">Check again</button>
+              </div>
+              <p id="welcomeMicHelp" class="welcome-hint">Check that your microphone is plugged in and not muted. You can also continue and try again later.</p>
+            </div>
+          </div>
+
+          <div id="welcomeStep2" class="welcome-step hidden">
+            <div class="welcome-key-area">
+              <div id="welcomeKey" class="welcome-key" aria-hidden="true">
+                <svg id="welcomeKeyIcon" viewBox="0 0 24 24" width="30" height="30" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3c.8 4.7 4.3 8.2 9 9-4.7.8-8.2 4.3-9 9-.8-4.7-4.3-8.2-9-9 4.7-.8 8.2-4.3 9-9Z"/></svg>
+                <span id="welcomeKeyLabel">Copilot</span>
+              </div>
+            </div>
+            <div id="welcomeTryBox" class="welcome-transcript" role="status" aria-live="polite">
+              <span id="welcomeTryText" class="placeholder">Your words will appear here…</span>
+            </div>
+            <div id="welcomeTryStatus" class="welcome-hint welcome-try-status" role="status" aria-live="polite"></div>
+            <button id="welcomeNoCopilot" class="welcome-link" type="button">Don't have a Copilot key?</button>
+            <div id="welcomeKeyFallback" class="welcome-fallback welcome-key-fallback hidden" role="status" aria-live="polite">
+              <div>
+                <strong>No Copilot key? Hold Right Ctrl instead.</strong>
+                <span>It's the Ctrl key on the right side of your keyboard. We'll switch to it when you use it.</span>
+              </div>
+            </div>
+            <button id="welcomeUseCopilot" class="welcome-link hidden" type="button">Use the Copilot key instead</button>
+          </div>
+
+          <div id="welcomeStep3" class="welcome-step hidden">
+            <div class="welcome-done-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg>
+            </div>
+            <p id="welcomeDoneLine" class="welcome-done-line">Double-tap the Copilot key to talk hands-free, or press Ctrl + Alt + N to open your Notes.</p>
+            <div class="welcome-card welcome-tray-note">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M3 15h18M15 17.5h.01M18 17.5h.01"/></svg>
+              <p>Murmur stays ready in the bottom-right corner of your screen, near the clock. Click its icon there to open Notes.</p>
             </div>
           </div>
         </div>
 
-        <!-- Step 2: Push-to-Talk Key -->
-        <div id="welcomeStep2" class="hidden" style="display:flex;flex-direction:column;gap:14px;">
-          <div class="field-block">
-            <label class="field-label" for="welcomeHotkey">2. Trigger key</label>
-            <select id="welcomeHotkey" class="select">
-              <option value="raw_copilot">Copilot Key (Win + Shift + F23) — Recommended</option>
-              <option value="right_ctrl_alone">Hold Right Ctrl alone (~250 ms)</option>
-              <option value="left_ctrl_alone">Hold Left Ctrl alone (~250 ms)</option>
-              <option value="ctrl_shift_space">Hold Ctrl + Shift + Space</option>
-              <option value="ctrl_win">Hold Ctrl + Win</option>
-            </select>
-          </div>
-          <div id="welcomeProbeBox" class="probe-box">
-            <div id="welcomeProbeStatus" class="probe-status">
-              <span>Press your Copilot key to confirm Windows sees it.</span>
-            </div>
-            <button id="welcomeProbeBtn" class="btn" style="height:28px;font-size:12px;" type="button">Test key</button>
-          </div>
-        </div>
-
-        <!-- Step 3: Try Dictating -->
-        <div id="welcomeStep3" class="hidden" style="display:flex;flex-direction:column;gap:14px;">
-          <textarea id="welcomeTryBox" class="try-box" placeholder="Click here, hold your Copilot key, say a sentence, and let go…"></textarea>
-          <div style="display:flex;align-items:center;justify-content:space-between;padding-top:4px;">
-            <div>
-              <div class="row-label" style="font-size:13px;">Start Murmur with Windows</div>
-              <div class="row-desc" style="font-size:11.5px;">Runs quietly in the system tray on sign-in</div>
-            </div>
-            <button id="welcomeStartupToggle" class="toggle on" role="switch" aria-checked="true" aria-label="Start Murmur with Windows" type="button"></button>
-          </div>
-        </div>
-      </div>
-
-      <div class="welcome-footer">
-        <div>
+        <div class="welcome-footer">
           <button id="welcomeBackBtn" class="btn btn-ghost hidden" type="button">Back</button>
+          <span class="welcome-footer-space"></span>
+          <button id="welcomeNextBtn" class="btn btn-primary" type="button">Continue</button>
         </div>
-        <button id="welcomeNextBtn" class="btn btn-primary" type="button">Next: Choose key</button>
       </div>
+    </div>
+
+    <div id="initialLoading" class="initial-loading hidden" role="status" aria-live="polite">
+    <div>
+      <img src="icons/murmur-app-icon-256.png" alt="" width="64" height="64" />
+      <p>Opening Murmur…</p>
+      <span class="inline-spinner" aria-hidden="true"></span>
     </div>
   </div>
 
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
   <script src="app.js"></script>
+  <script src="welcome.js"></script>
 </body>
 </html>

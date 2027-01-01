@@ -23,7 +23,22 @@ pub enum HookAction {
     StopHandsFree,
     Cancel,
     OpenNotes,
+    WelcomeUseRightCtrl,
+    WelcomeUseCopilot,
     KeyProbe(KeyProbeEvent),
+}
+
+/// True only while the welcome practice step is open.
+static MAIN_HWND: std::sync::atomic::AtomicIsize = std::sync::atomic::AtomicIsize::new(0);
+
+pub fn set_main_hwnd(hwnd: isize) {
+    MAIN_HWND.store(hwnd, Ordering::SeqCst);
+}
+
+static WELCOME_TRIAL: AtomicBool = AtomicBool::new(false);
+
+pub fn set_welcome_trial(enabled: bool) {
+    WELCOME_TRIAL.store(enabled, Ordering::SeqCst);
 }
 
 pub struct HookConfig {
@@ -169,6 +184,7 @@ mod imp {
         swallow_copilot_lshift_up: bool,
         swallow_copilot_lwin_up: bool,
         swallow_copilot_ups_until: Option<Instant>,
+        welcome_rctrl_started: Option<Instant>,
     }
 
     impl HookState {
@@ -197,6 +213,7 @@ mod imp {
                 swallow_copilot_lshift_up: false,
                 swallow_copilot_lwin_up: false,
                 swallow_copilot_ups_until: None,
+                welcome_rctrl_started: None,
             }
         }
 
@@ -283,7 +300,7 @@ mod imp {
             return unsafe { CallNextHookEx(None, code, wparam, lparam) };
         }
 
-        let (preset, notes_hotkey, solo_hold_ms) = ctx
+        let (mut preset, notes_hotkey, solo_hold_ms) = ctx
             .config
             .lock()
             .map(|c| (c.preset.clone(), c.notes_hotkey.clone(), c.solo_hold_ms))
@@ -316,6 +333,37 @@ mod imp {
                     swallow = true;
                     need_mask_win = true;
                 }
+            }
+
+            // During welcome practice only, Right Ctrl can become the dictation key.
+            if WELCOME_TRIAL.load(Ordering::SeqCst) && !ctx.probe_enabled.load(Ordering::Relaxed) {
+                let front = crate::win_input::is_window_foreground(MAIN_HWND.load(Ordering::SeqCst));
+                if preset == HotkeyPreset::RawCopilot {
+                    if vk == VK_RCONTROL && is_down && !st.rctrl {
+                        if front && st.mode == Mode::Idle && !st.lctrl && !st.shift() && !st.alt() && !st.win() {
+                            st.welcome_rctrl_started = Some(now);
+                            st.last_tap_up = None;
+                        }
+                    } else if (vk == VK_RCONTROL && is_up) || (vk != VK_RCONTROL && is_down) {
+                        st.welcome_rctrl_started = None;
+                    }
+                } else if preset == HotkeyPreset::RightCtrlAlone
+                    && front
+                    && vk == VK_F23
+                    && is_down
+                    && !st.f23
+                    && st.mode == Mode::Idle
+                {
+                    // Let the user switch back to the Copilot key during practice.
+                    if let Ok(mut cfg) = ctx.config.lock() {
+                        cfg.preset = HotkeyPreset::RawCopilot;
+                        preset = HotkeyPreset::RawCopilot;
+                        st.last_tap_up = None;
+                        actions.push(HookAction::WelcomeUseCopilot);
+                    }
+                }
+            } else {
+                st.welcome_rctrl_started = None;
             }
 
             // Global Esc cancels active dictation
@@ -777,6 +825,23 @@ mod imp {
                 if let Some(t0) = st.pending_lwin {
                     if t0.elapsed() >= Duration::from_millis(COPILOT_BUFFER_MS) {
                         replay_keys = st.take_buffered_chord();
+                    }
+                }
+                if let Some(started) = st.welcome_rctrl_started {
+                    if !WELCOME_TRIAL.load(Ordering::SeqCst) || !st.rctrl {
+                        st.welcome_rctrl_started = None;
+                    } else if started.elapsed() >= Duration::from_millis(hold_ms) {
+                        st.welcome_rctrl_started = None;
+                        if let Ok(mut cfg) = watcher_ctx.config.lock() {
+                            if cfg.preset == HotkeyPreset::RawCopilot && st.mode == Mode::Idle {
+                                cfg.preset = HotkeyPreset::RightCtrlAlone;
+                                st.mode = Mode::Holding;
+                                st.solo_tainted = false;
+                                st.press_started = None;
+                                let _ = watcher_ctx.tx.send(HookAction::WelcomeUseRightCtrl);
+                                let _ = watcher_ctx.tx.send(HookAction::StartHold);
+                            }
+                        }
                     }
                 }
                 match st.mode {

@@ -13,6 +13,7 @@ use std::time::{Duration, Instant};
 pub enum DictationTarget {
     Global,
     Notes,
+    Welcome,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -242,7 +243,7 @@ pub fn start_session(
 
     thread::spawn(move || {
         let started_at = Instant::now();
-        let preserve_paragraphs = target == DictationTarget::Notes;
+        let preserve_paragraphs = matches!(target, DictationTarget::Notes | DictationTarget::Welcome);
 
         let mut live_session = match engine.new_session(&custom_names, preserve_paragraphs) {
             Ok(s) => s,
@@ -411,7 +412,7 @@ pub fn start_session(
         drop(stream);
 
         if cancelled {
-            if target == DictationTarget::Notes {
+            if matches!(target, DictationTarget::Notes | DictationTarget::Welcome) {
                 (callbacks.on_notes_live)(NotesLivePayload {
                     active: false,
                     phase: "idle".to_string(),
@@ -457,7 +458,7 @@ pub fn start_session(
         let final_text = live_session.finish();
         let duration_ms = started_at.elapsed().as_millis() as u64;
 
-        if target == DictationTarget::Notes {
+        if matches!(target, DictationTarget::Notes | DictationTarget::Welcome) {
             (callbacks.on_notes_live)(NotesLivePayload {
                 active: false,
                 phase: "idle".to_string(),

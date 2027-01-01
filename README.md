@@ -21,7 +21,7 @@ Download Murmur for 64-bit Windows from [GitHub Releases](https://github.com/b61
 
 The current builds are not digitally signed, so Windows SmartScreen may show **"Windows protected your PC"**. If you downloaded the file from this repository and want to continue, click **More info**, then **Run anyway**.
 
-Open Murmur and follow the welcome setup to choose and test your microphone and dictation key.
+Open Murmur and follow the three short welcome steps to check your microphone and try speaking. You can run the welcome guide again from **Settings → Diagnostics & About**.
 
 ## Using Murmur
 

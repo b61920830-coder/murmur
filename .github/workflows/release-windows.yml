@@ -97,18 +97,17 @@ jobs:
           $nsisName = Split-Path $nsis -Leaf
           $portableName = Split-Path $portable -Leaf
           $notes = @(
-            "## Murmur $tag - Offline Windows Voice Typing & Voice Notes",
+            "## Murmur $tag",
             "",
             "- **Installer (recommended):** $nsisName - installs Murmur with TinyASR English models bundled (~40 MB, 100% offline).",
             "- **Portable ZIP:** $portableName - unzip anywhere and run Murmur.exe.",
             "",
-            "### What's new in $tag (Grok Bot style redesign)",
-            "- **New v3 look:** Pure-black canvas, tonal surfaces instead of borders, softer corners, and content that fades softly at the top and bottom edges of every scroll area.",
-            "- **Floating translucent pills:** The note title and toolbar actions, the History search, and the Dictate hint now float in soft translucent pills. The bottom dock bar is gone, and Dictate into note is a floating red pill.",
-            "- **Dictation pill:** Translucent dark pill with a soft shadow and no border, plus a red live dot while listening. Hands-free stays inverted. Where Windows allows it, the pill gets a real desktop acrylic blur clipped to the pill shape; otherwise it uses a solid fill.",
-            "- **Accent choice:** Settings > Behavior & Appearance > Accent colour switches between Red (default) and a fully monochrome look. Errors keep their own colour and always show an alert icon with the reason.",
-            "- **Fixes:** Two Windows registry paths had lost their backslashes, which broke the tray icon following a light taskbar and the Start with Windows switch. Long notes now scroll in the editor so the edge fades apply, and the Dictate bar is hidden on the empty Notes screen.",
-            "- **Everything from v0.2.0 is kept:** Copilot key hold, double-tap hands-free, Esc to cancel, the alternative triggers, Ctrl+Alt+N for Notes, Test overlay, dictation inside Notes, the debug key log, credits, live mic test, and History delete, re-insert and target app.",
+            "### What's new",
+            "- **Simpler first start:** Three short steps check your microphone automatically, let you try dictating, and then send Murmur to the system tray. If your keyboard has no Copilot key, hold Right Ctrl to use that instead.",
+            "- **Ready without setup:** New installations start with Windows, follow your Windows light or dark theme, and use the red accent.",
+            "- **Run the welcome guide again:** Find it in Settings > Diagnostics & About.",
+            "- **Dictation pill fixed:** The floating pill is back to a clean, nearly solid shape with a soft shadow, surrounded by a fully transparent window. This removes the large grey blurred rectangle that appeared behind it in v0.3.0. The red listening dot and the inverted hands-free look remain.",
+            "- Your existing notes, history, and settings are kept.",
             "",
             "*Note: Unsigned personal build - if Windows SmartScreen warns 'Windows protected your PC', click More info -> Run anyway.*"
           ) -join [Environment]::NewLine

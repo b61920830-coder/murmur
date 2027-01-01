@@ -410,80 +410,6 @@ mod imp {
             .map(|_| ())
             .map_err(|e| format!("Failed to open Explorer: {e}"))
     }
-    /// Reads HKCU\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize\EnableTransparency.
-    /// Returns true when the value is missing (Windows default is transparency on).
-    pub fn transparency_effects_enabled() -> bool {
-        let subkey =
-            to_wide_null(r"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize");
-        let value_name = to_wide_null("EnableTransparency");
-        unsafe {
-            let mut hkey = HKEY::default();
-            if RegOpenKeyExW(
-                HKEY_CURRENT_USER,
-                PCWSTR(subkey.as_ptr()),
-                0,
-                KEY_QUERY_VALUE,
-                &mut hkey,
-            )
-            .is_err()
-            {
-                return true;
-            }
-            let mut reg_type = REG_VALUE_TYPE(0);
-            let mut data = [0u8; 4];
-            let mut data_len = data.len() as u32;
-            let ok = RegQueryValueExW(
-                hkey,
-                PCWSTR(value_name.as_ptr()),
-                None,
-                Some(&mut reg_type),
-                Some(data.as_mut_ptr()),
-                Some(&mut data_len),
-            )
-            .is_ok();
-            let _ = RegCloseKey(hkey);
-            if !ok || reg_type != REG_DWORD {
-                return true;
-            }
-            u32::from_le_bytes(data) != 0
-        }
-    }
-
-    /// Clips the overlay window to a rounded rectangle (physical pixels, relative to the
-    /// window) so the desktop acrylic blur only shows behind the pill, not as a rectangle.
-    pub fn set_overlay_round_region(
-        raw_hwnd: isize,
-        x: i32,
-        y: i32,
-        w: i32,
-        h: i32,
-        radius: i32,
-    ) {
-        use windows::Win32::Graphics::Gdi::{CreateRoundRectRgn, DeleteObject, SetWindowRgn, HGDIOBJ};
-        if w <= 0 || h <= 0 {
-            return;
-        }
-        let hwnd = HWND(raw_hwnd as *mut _);
-        unsafe {
-            let rgn = CreateRoundRectRgn(x, y, x + w + 1, y + h + 1, radius * 2, radius * 2);
-            if rgn.0.is_null() {
-                return;
-            }
-            // On success the system owns the region; on failure we must free it.
-            if SetWindowRgn(hwnd, rgn, true) == 0 {
-                let _ = DeleteObject(HGDIOBJ(rgn.0));
-            }
-        }
-    }
-
-    /// Removes any window region so the pill's CSS drop shadow is visible again.
-    pub fn clear_overlay_region(raw_hwnd: isize) {
-        use windows::Win32::Graphics::Gdi::SetWindowRgn;
-        let hwnd = HWND(raw_hwnd as *mut _);
-        unsafe {
-            let _ = SetWindowRgn(hwnd, windows::Win32::Graphics::Gdi::HRGN::default(), true);
-        }
-    }
 }
 
 #[cfg(not(windows))]
@@ -538,11 +464,6 @@ mod imp {
             .map(|_| ())
             .map_err(|e| format!("Failed to open folder: {e}"))
     }
-    pub fn transparency_effects_enabled() -> bool {
-        true
-    }
-    pub fn set_overlay_round_region(_raw_hwnd: isize, _x: i32, _y: i32, _w: i32, _h: i32, _radius: i32) {}
-    pub fn clear_overlay_region(_raw_hwnd: isize) {}
 }
 
 pub use imp::*;

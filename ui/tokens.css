@@ -88,8 +88,8 @@
   --float-bg-hover: rgba(48, 48, 48, 0.82);
   --float-solid: #242424;        /* fallback without backdrop-filter */
 
-  /* Dictation pill: translucent black, blur, no border */
-  --pill-bg: rgba(28, 28, 28, 0.78);
+  /* Dictation pill: near-opaque fill, no border */
+  --pill-bg: rgba(28, 28, 28, 0.94);
   --pill-solid: #1C1C1C;
   --pill-border: transparent;
   --pill-text: #F5F5F5;
@@ -172,7 +172,7 @@
   --float-bg-hover: rgba(255, 255, 255, 0.90);
   --float-solid: #FFFFFF;
 
-  --pill-bg: rgba(255, 255, 255, 0.80);
+  --pill-bg: rgba(255, 255, 255, 0.94);
   --pill-solid: #FFFFFF;
   --pill-border: transparent;
   --pill-text: #0A0A0A;
@@ -246,7 +246,7 @@
     --float-bg: rgba(255, 255, 255, 0.74);
     --float-bg-hover: rgba(255, 255, 255, 0.90);
     --float-solid: #FFFFFF;
-    --pill-bg: rgba(255, 255, 255, 0.80);
+    --pill-bg: rgba(255, 255, 255, 0.94);
     --pill-solid: #FFFFFF;
     --pill-text: #0A0A0A;
     --pill-hint: #525252;
